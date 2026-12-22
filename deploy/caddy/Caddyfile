@@ -1,0 +1,42 @@
+# XPL Network Public Testnet Caddyfile (HTTPS + Security Headers)
+# Replace {$DOMAIN} via environment variable. Admin/pprof endpoints are NOT proxied.
+
+{$DOMAIN} {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Content-Security-Policy "default-src 'self'; connect-src 'self' https://rpc.{$DOMAIN} https://api.{$DOMAIN} https://indexer.{$DOMAIN} https://faucet.{$DOMAIN} wss://rpc.{$DOMAIN}; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com;"
+  }
+  reverse_proxy web:80
+}
+
+rpc.{$DOMAIN} {
+  request_body {
+    max_size 1MB
+  }
+  # Block unsafe/admin RPC paths explicitly
+  @blocked path /unsafe* /dial_seeds* /dial_peers* /debug*
+  respond @blocked 403
+  reverse_proxy rpc-node:26657
+}
+
+api.{$DOMAIN} {
+  request_body {
+    max_size 1MB
+  }
+  reverse_proxy rpc-node:1317
+}
+
+indexer.{$DOMAIN} {
+  reverse_proxy indexer:8080
+}
+
+faucet.{$DOMAIN} {
+  request_body {
+    max_size 16KB
+  }
+  reverse_proxy faucet:8081
+}

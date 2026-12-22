@@ -1,0 +1,17 @@
+FROM golang:1.26-alpine AS builder
+WORKDIR /src
+RUN apk add --no-cache git make
+COPY go.mod go.sum ./
+RUN go mod download
+COPY app ./app
+COPY cmd ./cmd
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/xpld ./cmd/xpld
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates curl jq bash && adduser -D -u 10001 xpl
+COPY --from=builder /out/xpld /usr/local/bin/xpld
+RUN ln -s /usr/local/bin/xpld /usr/local/bin/xpl
+USER xpl
+WORKDIR /home/xpl
+EXPOSE 26656 26657 1317 9090
+ENTRYPOINT ["xpld"]

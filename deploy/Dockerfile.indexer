@@ -1,0 +1,15 @@
+FROM golang:1.26-alpine AS builder
+WORKDIR /src
+COPY services/indexer/go.mod services/indexer/go.sum ./
+RUN go mod download
+COPY services/indexer ./
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/xpl-indexer .
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates && adduser -D -u 10002 xpl
+COPY --from=builder /out/xpl-indexer /usr/local/bin/xpl-indexer
+COPY services/indexer/migrations /migrations
+USER xpl
+ENV MIGRATION_PATH=/migrations/001_init.sql
+EXPOSE 8080
+ENTRYPOINT ["xpl-indexer"]

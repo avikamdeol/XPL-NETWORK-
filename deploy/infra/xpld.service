@@ -1,0 +1,19 @@
+[Unit]
+Description=XPL Network Node Daemon (xpld)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=xpl
+Group=xpl
+ExecStart=/usr/local/bin/xpld start --home /home/xpl/.xpld
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65535
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/xpl/.xpld
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

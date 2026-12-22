@@ -1,0 +1,24 @@
+groups:
+  - name: xpl-network-alerts
+    rules:
+      - alert: XPLNodeDown
+        expr: up{job="cometbft"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "XPL validator/RPC node is unreachable"
+      - alert: XPLIndexerDown
+        expr: up{job="xpl-indexer"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "XPL PostgreSQL explorer indexer is down"
+      - alert: XPLFaucetDown
+        expr: up{job="xpl-faucet"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "XPL testnet faucet service is down"

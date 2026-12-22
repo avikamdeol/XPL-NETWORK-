@@ -1,0 +1,78 @@
+# XPL Network — Public Testnet Infrastructure Host (Template)
+# IMPORTANT: Run this on a DEDICATED public RPC/API/Explorer/Faucet server,
+# separate from independent validator machines!
+
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      DOMAIN: ${DOMAIN}
+
+  rpc-node:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.xpld
+    restart: unless-stopped
+    command: ["start", "--home", "/home/xpl/.xpld"]
+    volumes:
+      - rpc_data:/home/xpl/.xpld
+    ports:
+      - "26656:26656" # P2P only; RPC/REST/gRPC stay strictly on internal Docker network
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: xpl_explorer
+      POSTGRES_USER: xpl
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../services/indexer/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+
+  indexer:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.indexer
+    restart: unless-stopped
+    depends_on: [postgres, rpc-node]
+    environment:
+      DATABASE_URL: postgres://xpl:${POSTGRES_PASSWORD}@postgres:5432/xpl_explorer?sslmode=disable
+      XPL_RPC_URL: http://rpc-node:26657
+      XPL_REST_URL: http://rpc-node:1317
+      LISTEN_ADDR: 0.0.0.0:8080
+      ALLOWED_ORIGINS: https://${DOMAIN}
+
+  faucet:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.faucet
+    restart: unless-stopped
+    depends_on: [rpc-node]
+    environment:
+      FAUCET_NETWORK_MODE: testnet
+      CHAIN_ID: ${CHAIN_ID}
+      XPL_NODE_RPC: tcp://rpc-node:26657
+      LISTEN_ADDR: 0.0.0.0:8081
+      ALLOWED_ORIGINS: https://${DOMAIN}
+      CAPTCHA_SECRET_KEY: ${CAPTCHA_SECRET_KEY}
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
+  rpc_data:
+  pgdata:

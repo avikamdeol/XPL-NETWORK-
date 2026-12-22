@@ -1,0 +1,28 @@
+{
+  "projectName": "XPL Network",
+  "coinName": "XPL Coin",
+  "workingTicker": "XPL",
+  "tickerConflictWarning": "XPL is already used by Plasma (Layer-1 blockchain). Resolve name/ticker/trademark conflicts before public release.",
+  "baseDenom": "uxpl",
+  "displayDenom": "XPL",
+  "exponent": 6,
+  "localChainId": "xpl-local-1",
+  "binaryName": "xpld",
+  "cliAlias": "xpl",
+  "bech32Prefixes": {
+    "account": "xpl",
+    "accountPub": "xplpub",
+    "validator": "xplvaloper",
+    "validatorPub": "xplvaloperpub",
+    "consensus": "xplvalcons",
+    "consensusPub": "xplvalconspub"
+  },
+  "slip44CoinType": 118,
+  "defaultMinGasPrices": "0.0025uxpl",
+  "defaultInflationDisabled": true,
+  "stack": {
+    "cosmosSdk": "v0.55.2",
+    "cometBft": "v0.40.0",
+    "goDirective": "1.26.11"
+  }
+}

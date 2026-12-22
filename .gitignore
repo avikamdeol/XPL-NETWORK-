@@ -1,0 +1,39 @@
+# Binaries & build outputs
+bin/
+dist/
+build/
+release/
+xpld
+xpl
+
+# Local node state & keys (NEVER commit private keys or node data)
+.xpld/
+.localnet/
+localnet-data/
+*.pem
+*.key
+priv_validator_key.json
+node_key.json
+keyring-test/
+keyring-file/
+keyring-os/
+*.mnemonic
+*.seed
+
+# Secrets & env
+.env
+.env.*
+!.env.example
+
+# Go
+*.out
+coverage.txt
+
+# Node / Frontend (future milestones)
+node_modules/
+.vite/
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/

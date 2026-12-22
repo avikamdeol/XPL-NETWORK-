@@ -1,0 +1,12 @@
+FROM golang:1.26-alpine AS builder
+WORKDIR /src
+COPY services/faucet/go.mod ./
+COPY services/faucet/*.go ./
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/xpl-faucet .
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates && adduser -D -u 10003 xpl
+COPY --from=builder /out/xpl-faucet /usr/local/bin/xpl-faucet
+USER xpl
+EXPOSE 8081
+ENTRYPOINT ["xpl-faucet"]

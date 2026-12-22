@@ -1,0 +1,27 @@
+{
+  "chain_id": "xpl-testnet-1",
+  "genesis_time": "2027-01-01T00:00:00Z",
+  "genesis_sha256": "07325c201d4fabdee5b8611da90d50eac0c6761b6e6d3085fc114f4f39c275e5",
+  "base_denom": "uxpl",
+  "display_denom": "XPL",
+  "exponent": 6,
+  "initial_supply_uxpl": "0",
+  "mint_denom": "uxpl",
+  "inflation_min": "0.000000000000000000",
+  "inflation_max": "0.000000000000000000",
+  "inflation_rate_change": "0.000000000000000000",
+  "staking_bond_denom": "uxpl",
+  "unbonding_time": "1814400s",
+  "max_validators": 100,
+  "gov_min_deposit": [
+    {
+      "denom": "uxpl",
+      "amount": "10000000"
+    }
+  ],
+  "gov_voting_period": "172800s",
+  "gov_quorum": "0.334000000000000000",
+  "gov_threshold": "0.500000000000000000",
+  "private_keys_included": false,
+  "status": "skeleton_pending_independent_operator_gentxs"
+}
