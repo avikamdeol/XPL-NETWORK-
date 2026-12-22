@@ -3,8 +3,8 @@ bin/
 dist/
 build/
 release/
-xpld
-xpl
+/xpld
+/xpl
 
 # Local node state & keys (NEVER commit private keys or node data)
 .xpld/
