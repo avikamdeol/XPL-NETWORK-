@@ -30,8 +30,8 @@ for TARGET in "darwin/arm64" "linux/amd64" "linux/arm64"; do
 done
 
 echo "==> Building indexer & faucet Linux amd64 binaries..."
-(cd "${ROOT_DIR}/services/indexer" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -buildid=" -o "${OUT_DIR}/xpl-indexer-${VERSION}-linux-amd64" .)
-(cd "${ROOT_DIR}/services/faucet"  && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -buildid=" -o "${OUT_DIR}/xpl-faucet-${VERSION}-linux-amd64" .)
+(cd "${ROOT_DIR}/services/indexer" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o "${OUT_DIR}/xpl-indexer-${VERSION}-linux-amd64" .)
+(cd "${ROOT_DIR}/services/faucet"  && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o "${OUT_DIR}/xpl-faucet-${VERSION}-linux-amd64" .)
 
 echo "==> Generating SHA256SUMS..."
 (cd "${OUT_DIR}" && shasum -a 256 xpl* > SHA256SUMS)

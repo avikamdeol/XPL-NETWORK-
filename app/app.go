@@ -573,10 +573,10 @@ func (app *XPLApp) LoadHeight(height int64) error {
 	return app.LoadVersion(height)
 }
 
-func (app *XPLApp) LegacyAmino() *codec.LegacyAmino               { return app.legacyAmino }
-func (app *XPLApp) AppCodec() codec.Codec                         { return app.appCodec }
-func (app *XPLApp) InterfaceRegistry() types.InterfaceRegistry    { return app.interfaceRegistry }
-func (app *XPLApp) TxConfig() client.TxConfig                     { return app.txConfig }
+func (app *XPLApp) LegacyAmino() *codec.LegacyAmino            { return app.legacyAmino }
+func (app *XPLApp) AppCodec() codec.Codec                      { return app.appCodec }
+func (app *XPLApp) InterfaceRegistry() types.InterfaceRegistry { return app.interfaceRegistry }
+func (app *XPLApp) TxConfig() client.TxConfig                  { return app.txConfig }
 
 func (app *XPLApp) AutoCliOpts() autocli.AppOptions {
 	modules := make(map[string]appmodule.AppModule)

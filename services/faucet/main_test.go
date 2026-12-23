@@ -97,3 +97,56 @@ func TestFaucetValidationCooldownAndDailyCap(t *testing.T) {
 		t.Fatalf("expected 429 daily cap, got %d", rec.Code)
 	}
 }
+
+func TestTrustProxyHeadersAndSpoofProtection(t *testing.T) {
+	cfg := testCfg()
+	cfg.TrustProxyHeaders = false
+	fsNoTrust, err := NewFaucetServer(cfg, func(_ context.Context, _ string, _ int64) (string, error) {
+		return "HASH", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	r.RemoteAddr = "198.51.100.1:9999"
+	r.Header.Set("X-Forwarded-For", "203.0.113.7")
+	if got := fsNoTrust.clientIP(r); got != "198.51.100.1" {
+		t.Fatalf("direct mode must ignore X-Forwarded-For, got %s", got)
+	}
+
+	cfg.TrustProxyHeaders = true
+	fsTrust, err := NewFaucetServer(cfg, func(_ context.Context, _ string, _ int64) (string, error) {
+		return "HASH", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fsTrust.clientIP(r); got != "203.0.113.7" {
+		t.Fatalf("trusted proxy mode should extract X-Forwarded-For IP, got %s", got)
+	}
+
+	// Malformed X-Forwarded-For must fall back safely to RemoteAddr.
+	r.Header.Set("X-Forwarded-For", "not-an-ip")
+	if got := fsTrust.clientIP(r); got != "198.51.100.1" {
+		t.Fatalf("malformed X-Forwarded-For must fall back to RemoteAddr, got %s", got)
+	}
+}
+
+func TestPruneExpiredMapsPreventsUnboundedGrowth(t *testing.T) {
+	cfg := testCfg()
+	fs, err := NewFaucetServer(cfg, func(_ context.Context, _ string, _ int64) (string, error) {
+		return "HASH", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 1050; i++ {
+		fs.addrLast[string(rune(i))] = old
+		fs.ipLast[string(rune(i))] = old
+	}
+	fs.pruneExpiredMapsLocked(old.Add(2 * time.Hour))
+	if len(fs.addrLast) != 0 || len(fs.ipLast) != 0 {
+		t.Fatalf("expected expired maps pruned, got addr=%d ip=%d", len(fs.addrLast), len(fs.ipLast))
+	}
+}

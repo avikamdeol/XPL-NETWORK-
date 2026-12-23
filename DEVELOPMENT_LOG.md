@@ -64,3 +64,12 @@
 - Added `app/fuzz_test.go` and ran real fuzzing: `FuzzTxDecode` (12,149 execs, 0 panics) and `FuzzBech32AddressParsing` (10,501 execs, 0 panics).
 - Secret scan across all tracked files passed with zero private keys or mnemonics.
 - Added `docs/PUBLIC_TESTER_PROGRAM.md`, `docs/SECURITY_REVIEW_PACKAGE.md`, and tagged clean baseline `v0.1.0-beta.1`.
+
+### 2026-12-23 — Full Readiness Audit & Defect Fixes
+- Verified `v0.1.0-beta.1` (`19caa16`) untouched with **exact 3-platform clean-clone SHA-256 matches** (`darwin/arm64`, `linux/amd64`, `linux/arm64`), `version --long` metadata, and `SHA256SUMS` 5/5 `OK`.
+- Fixed `gofmt` drift (`app/app.go`, `app/fuzz_test.go`, `services/faucet/main.go`) and added `gofmt` + fuzz + Docker build jobs to `.github/workflows/ci.yml`.
+- Fixed **critical Docker bug**: `deploy/Dockerfile.faucet` now bundles `xpld` via multi-stage build + `HEALTHCHECK`.
+- Fixed faucet reverse-proxy IP spoofing (`TRUST_PROXY_HEADERS`) and unbounded map growth (`pruneExpiredMapsLocked`) with regression tests.
+- Verified live staking delegation (`B009D22E…`, height `#4371`, `1 XPL`) and live governance proposal `#1` (`yes_count: 500001000000 uxpl`).
+- Ran `govulncheck`: **0** vulns in `services/indexer` and `services/faucet`; **2** upstream reachable transitive advisories in root `xpld` (`GO-2026-7051`, `GO-2026-5932`).
+- Published all 10 readiness reports under `docs/`.

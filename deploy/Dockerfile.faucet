@@ -1,12 +1,24 @@
-FROM golang:1.26-alpine AS builder
+# Multi-stage build: includes BOTH xpl-faucet AND xpld binary so live faucet broadcasts work inside Docker!
+FROM golang:1.26-alpine AS xpld-builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY app ./app
+COPY cmd ./cmd
+RUN CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -trimpath -mod=readonly -ldflags="-s -w -buildid=" -o /out/xpld ./cmd/xpld
+
+FROM golang:1.26-alpine AS faucet-builder
 WORKDIR /src
 COPY services/faucet/go.mod ./
 COPY services/faucet/*.go ./
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/xpl-faucet .
+RUN CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -trimpath -ldflags="-s -w -buildid=" -o /out/xpl-faucet .
 
 FROM alpine:3.21
-RUN apk add --no-cache ca-certificates && adduser -D -u 10003 xpl
-COPY --from=builder /out/xpl-faucet /usr/local/bin/xpl-faucet
+RUN apk add --no-cache ca-certificates wget && adduser -D -u 10003 xpl
+COPY --from=xpld-builder /out/xpld /usr/local/bin/xpld
+COPY --from=faucet-builder /out/xpl-faucet /usr/local/bin/xpl-faucet
 USER xpl
+ENV XPLD_BINARY=/usr/local/bin/xpld
 EXPOSE 8081
+HEALTHCHECK --interval=15s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1:8081/health || exit 1
 ENTRYPOINT ["xpl-faucet"]

@@ -24,24 +24,25 @@ var xplAddrRe = regexp.MustCompile(`^xpl1[02-9ac-hj-np-z]{38}$`)
 
 // Config controls the testnet-only faucet.
 type Config struct {
-	NetworkMode     string
-	ChainID         string
-	Denom           string
-	DripAmountUxpl  int64
-	FeeUxpl         int64
-	AddrCooldown    time.Duration
-	IPCooldown      time.Duration
-	DailyCapUxpl    int64
-	NodeRPC         string
-	BinaryPath      string
-	HomeDir         string
-	KeyName         string
-	KeyringBackend  string
-	ListenAddr      string
-	AllowedOrigins  map[string]bool
-	CaptchaSecret   string
-	CaptchaVerifyURL string
-	DryRun          bool
+	NetworkMode       string
+	ChainID           string
+	Denom             string
+	DripAmountUxpl    int64
+	FeeUxpl           int64
+	AddrCooldown      time.Duration
+	IPCooldown        time.Duration
+	DailyCapUxpl      int64
+	NodeRPC           string
+	BinaryPath        string
+	HomeDir           string
+	KeyName           string
+	KeyringBackend    string
+	ListenAddr        string
+	AllowedOrigins    map[string]bool
+	CaptchaSecret     string
+	CaptchaVerifyURL  string
+	TrustProxyHeaders bool
+	DryRun            bool
 }
 
 type RequestRecord struct {
@@ -175,12 +176,39 @@ func (f *FaucetServer) handleHistory(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
-func clientIP(r *http.Request) string {
+func (f *FaucetServer) clientIP(r *http.Request) string {
+	// Only trust X-Forwarded-For when explicitly deployed behind a hardened reverse proxy
+	// (Caddy/Nginx). Prevents IP-spoofing rate-limit bypass on direct connections.
+	if f.cfg.TrustProxyHeaders {
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			first := strings.TrimSpace(strings.Split(xff, ",")[0])
+			if parsed := net.ParseIP(first); parsed != nil {
+				return parsed.String()
+			}
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err == nil {
 		return host
 	}
 	return r.RemoteAddr
+}
+
+func (f *FaucetServer) pruneExpiredMapsLocked(now time.Time) {
+	if len(f.addrLast) > 1000 {
+		for k, ts := range f.addrLast {
+			if now.Sub(ts) >= f.cfg.AddrCooldown {
+				delete(f.addrLast, k)
+			}
+		}
+	}
+	if len(f.ipLast) > 1000 {
+		for k, ts := range f.ipLast {
+			if now.Sub(ts) >= f.cfg.IPCooldown {
+				delete(f.ipLast, k)
+			}
+		}
+	}
 }
 
 func (f *FaucetServer) verifyCaptcha(ctx context.Context, token, ip string) bool {
@@ -230,7 +258,7 @@ func (f *FaucetServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ip := clientIP(r)
+	ip := f.clientIP(r)
 	if !f.verifyCaptcha(r.Context(), req.CaptchaToken, ip) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "CAPTCHA verification failed"})
 		return
@@ -240,6 +268,7 @@ func (f *FaucetServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 	today := now.Format("2006-01-02")
 
 	f.mu.Lock()
+	f.pruneExpiredMapsLocked(now)
 	if f.dayKey != today {
 		f.dayKey = today
 		f.dayTotal = 0
@@ -377,24 +406,25 @@ func main() {
 	}
 
 	cfg := Config{
-		NetworkMode:      envOr("FAUCET_NETWORK_MODE", "testnet"),
-		ChainID:          envOr("CHAIN_ID", "xpl-testnet-1"),
-		Denom:            envOr("DENOM", "uxpl"),
-		DripAmountUxpl:   envInt64("DRIP_AMOUNT_UXPL", 10_000_000),  // 10 XPL
-		FeeUxpl:          envInt64("FEE_UXPL", 1_000),               // 0.001 XPL
-		AddrCooldown:     time.Duration(envInt64("ADDR_COOLDOWN_SECONDS", 3600)) * time.Second,
-		IPCooldown:       time.Duration(envInt64("IP_COOLDOWN_SECONDS", 60)) * time.Second,
-		DailyCapUxpl:     envInt64("DAILY_CAP_UXPL", 1_000_000_000), // 1,000 XPL/day
-		NodeRPC:          envOr("XPL_NODE_RPC", "tcp://127.0.0.1:26657"),
-		BinaryPath:       envOr("XPLD_BINARY", "xpld"),
-		HomeDir:          envOr("XPLD_HOME", "/data/faucet"),
-		KeyName:          envOr("FAUCET_KEY_NAME", "faucet"),
-		KeyringBackend:   envOr("KEYRING_BACKEND", "file"),
-		ListenAddr:       envOr("LISTEN_ADDR", "127.0.0.1:8081"),
-		AllowedOrigins:   origins,
-		CaptchaSecret:    os.Getenv("CAPTCHA_SECRET_KEY"),
-		CaptchaVerifyURL: envOr("CAPTCHA_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify"),
-		DryRun:           strings.EqualFold(os.Getenv("FAUCET_DRY_RUN"), "true"),
+		NetworkMode:       envOr("FAUCET_NETWORK_MODE", "testnet"),
+		ChainID:           envOr("CHAIN_ID", "xpl-testnet-1"),
+		Denom:             envOr("DENOM", "uxpl"),
+		DripAmountUxpl:    envInt64("DRIP_AMOUNT_UXPL", 10_000_000), // 10 XPL
+		FeeUxpl:           envInt64("FEE_UXPL", 1_000),              // 0.001 XPL
+		AddrCooldown:      time.Duration(envInt64("ADDR_COOLDOWN_SECONDS", 3600)) * time.Second,
+		IPCooldown:        time.Duration(envInt64("IP_COOLDOWN_SECONDS", 60)) * time.Second,
+		DailyCapUxpl:      envInt64("DAILY_CAP_UXPL", 1_000_000_000), // 1,000 XPL/day
+		NodeRPC:           envOr("XPL_NODE_RPC", "tcp://127.0.0.1:26657"),
+		BinaryPath:        envOr("XPLD_BINARY", "xpld"),
+		HomeDir:           envOr("XPLD_HOME", "/data/faucet"),
+		KeyName:           envOr("FAUCET_KEY_NAME", "faucet"),
+		KeyringBackend:    envOr("KEYRING_BACKEND", "file"),
+		ListenAddr:        envOr("LISTEN_ADDR", "127.0.0.1:8081"),
+		AllowedOrigins:    origins,
+		CaptchaSecret:     os.Getenv("CAPTCHA_SECRET_KEY"),
+		CaptchaVerifyURL:  envOr("CAPTCHA_VERIFY_URL", "https://challenges.cloudflare.com/turnstile/v0/siteverify"),
+		TrustProxyHeaders: strings.EqualFold(os.Getenv("TRUST_PROXY_HEADERS"), "true"),
+		DryRun:            strings.EqualFold(os.Getenv("FAUCET_DRY_RUN"), "true"),
 	}
 
 	fs, err := NewFaucetServer(cfg, cliDispatcher(cfg))

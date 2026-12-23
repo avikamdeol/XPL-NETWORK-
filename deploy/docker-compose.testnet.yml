@@ -1,11 +1,16 @@
 # XPL Network — Public Testnet Infrastructure Host (Template)
 # IMPORTANT: Run this on a DEDICATED public RPC/API/Explorer/Faucet server,
-# separate from independent validator machines!
+# separate from the 4 independent validator machines!
 
 services:
   caddy:
     image: caddy:2.8-alpine
     restart: unless-stopped
+    depends_on:
+      - web
+      - rpc-node
+      - indexer
+      - faucet
     ports:
       - "80:80"
       - "443:443"
@@ -26,6 +31,11 @@ services:
       - rpc_data:/home/xpl/.xpld
     ports:
       - "26656:26656" # P2P only; RPC/REST/gRPC stay strictly on internal Docker network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:26657/status >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
   postgres:
     image: postgres:16-alpine
@@ -37,33 +47,59 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ../services/indexer/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xpl -d xpl_explorer"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   indexer:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.indexer
     restart: unless-stopped
-    depends_on: [postgres, rpc-node]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rpc-node:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgres://xpl:${POSTGRES_PASSWORD}@postgres:5432/xpl_explorer?sslmode=disable
       XPL_RPC_URL: http://rpc-node:26657
       XPL_REST_URL: http://rpc-node:1317
       LISTEN_ADDR: 0.0.0.0:8080
       ALLOWED_ORIGINS: https://${DOMAIN}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
 
   faucet:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.faucet
     restart: unless-stopped
-    depends_on: [rpc-node]
+    depends_on:
+      rpc-node:
+        condition: service_healthy
+    volumes:
+      - faucet_home:/data/faucet
     environment:
       FAUCET_NETWORK_MODE: testnet
       CHAIN_ID: ${CHAIN_ID}
       XPL_NODE_RPC: tcp://rpc-node:26657
+      XPLD_BINARY: /usr/local/bin/xpld
+      XPLD_HOME: /data/faucet
+      TRUST_PROXY_HEADERS: "true"
       LISTEN_ADDR: 0.0.0.0:8081
       ALLOWED_ORIGINS: https://${DOMAIN}
       CAPTCHA_SECRET_KEY: ${CAPTCHA_SECRET_KEY}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
 
   web:
     build:
@@ -71,8 +107,33 @@ services:
       dockerfile: deploy/Dockerfile.web
     restart: unless-stopped
 
+  prometheus:
+    image: prom/prometheus:v3.0.1
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prom_data:/prometheus
+    ports:
+      - "127.0.0.1:9091:9090"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_me_in_env}
+    volumes:
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+
 volumes:
   caddy_data:
   caddy_config:
   rpc_data:
   pgdata:
+  faucet_home:
+  prom_data:
+  grafana_data:

@@ -5,7 +5,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY app ./app
 COPY cmd ./cmd
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/xpld ./cmd/xpld
+RUN CGO_ENABLED=0 GOOS=linux go build -buildvcs=false -trimpath -mod=readonly -ldflags="-s -w -buildid=" -o /out/xpld ./cmd/xpld
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates curl jq bash && adduser -D -u 10001 xpl
@@ -14,4 +14,5 @@ RUN ln -s /usr/local/bin/xpld /usr/local/bin/xpl
 USER xpl
 WORKDIR /home/xpl
 EXPOSE 26656 26657 1317 9090
+HEALTHCHECK --interval=15s --timeout=5s --retries=5 CMD curl -sf http://127.0.0.1:26657/status >/dev/null || exit 1
 ENTRYPOINT ["xpld"]

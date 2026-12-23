@@ -3,8 +3,8 @@ package app_test
 import (
 	"testing"
 
-	dbm "github.com/cosmos/cosmos-db"
 	"cosmossdk.io/log/v2"
+	dbm "github.com/cosmos/cosmos-db"
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
