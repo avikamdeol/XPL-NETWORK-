@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle, Droplets } from 'lucide-react';
-import { formatUxplToXpl, isValidXplAddress } from '../lib/chain';
+import { formatUxplToXpl, isValidXplAddress, XPL_CHAIN } from '../lib/chain';
 
 interface FaucetStatus {
   status: string;
@@ -25,7 +25,7 @@ export function FaucetTab({ defaultAddress = '' }: { defaultAddress?: string }) 
   }, [defaultAddress, addr]);
 
   useEffect(() => {
-    fetch('/faucet/api/v1/faucet/status')
+    fetch(`${XPL_CHAIN.faucetBase}/api/v1/faucet/status`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('offline'))))
       .then((d: FaucetStatus) => {
         setFaucetStatus(d);
@@ -46,7 +46,7 @@ export function FaucetTab({ defaultAddress = '' }: { defaultAddress?: string }) 
     }
     setBusy(true);
     try {
-      const r = await fetch('/faucet/api/v1/faucet/request', {
+      const r = await fetch(`${XPL_CHAIN.faucetBase}/api/v1/faucet/request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ address: addr.trim() }),

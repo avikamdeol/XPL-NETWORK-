@@ -1,6 +1,6 @@
 import { DirectSecp256k1HdWallet } from '@cosmjs/proto-signing';
 import { SigningStargateClient, GasPrice } from '@cosmjs/stargate';
-import { XPL_CHAIN } from './chain';
+import { getAbsoluteRpcUrl, XPL_CHAIN } from './chain';
 
 const VAULT_STORAGE_KEY = 'xpl_localnet_encrypted_vault_v1';
 const PBKDF2_ITERATIONS = 210_000;
@@ -157,7 +157,7 @@ export async function sendXplTransaction(params: {
   amountUxpl: string;
   memo?: string;
 }): Promise<{ txHash: string; height: number; gasUsed: string }> {
-  const rpcEndpoint = `${window.location.origin}${XPL_CHAIN.rpcProxyBase}`;
+  const rpcEndpoint = getAbsoluteRpcUrl();
   const client = await SigningStargateClient.connectWithSigner(rpcEndpoint, params.wallet, {
     gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`),
   });

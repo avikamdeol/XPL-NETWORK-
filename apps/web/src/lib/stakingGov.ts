@@ -1,6 +1,6 @@
 import { type DirectSecp256k1HdWallet } from '@cosmjs/proto-signing';
 import { GasPrice, SigningStargateClient } from '@cosmjs/stargate';
-import { XPL_CHAIN } from './chain';
+import { getAbsoluteRpcUrl, XPL_CHAIN } from './chain';
 
 export interface StakingParams {
   unbondingTime: string;
@@ -134,7 +134,7 @@ export async function delegateXpl(
   amountUxpl: string
 ) {
   const client = await SigningStargateClient.connectWithSigner(
-    `${window.location.origin}${XPL_CHAIN.rpcProxyBase}`,
+    getAbsoluteRpcUrl(),
     wallet,
     { gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`) }
   );
@@ -157,7 +157,7 @@ export async function undelegateXpl(
   amountUxpl: string
 ) {
   const client = await SigningStargateClient.connectWithSigner(
-    `${window.location.origin}${XPL_CHAIN.rpcProxyBase}`,
+    getAbsoluteRpcUrl(),
     wallet,
     { gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`) }
   );
@@ -179,7 +179,7 @@ export async function claimAllRewards(
   validators: string[]
 ) {
   const client = await SigningStargateClient.connectWithSigner(
-    `${window.location.origin}${XPL_CHAIN.rpcProxyBase}`,
+    getAbsoluteRpcUrl(),
     wallet,
     { gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`) }
   );
@@ -205,7 +205,7 @@ export async function castGovVote(
   option: 1 | 2 | 3 | 4
 ) {
   const client = await SigningStargateClient.connectWithSigner(
-    `${window.location.origin}${XPL_CHAIN.rpcProxyBase}`,
+    getAbsoluteRpcUrl(),
     wallet,
     { gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`) }
   );
@@ -256,20 +256,14 @@ async function probeService(name: string, endpoint: string, url: string, check: 
 
 export async function fetchAllServiceHealth(): Promise<ServiceCheck[]> {
   return Promise.all([
-    probeService('Consensus & RPC (val0)', '127.0.0.1:26657', '/rpc0/status', (d) => {
-      const s = d as { result: { sync_info: { latest_block_height: string; catching_up: boolean } } };
-      return `Height #${s.result.sync_info.latest_block_height} · catching_up=${s.result.sync_info.catching_up}`;
-    }),
-    probeService('Validator RPC (val1)', '127.0.0.1:26667', '/rpc1/status', (d) => {
-      const s = d as { result: { sync_info: { latest_block_height: string } } };
-      return `Height #${s.result.sync_info.latest_block_height}`;
-    }),
-    probeService('Validator RPC (val2)', '127.0.0.1:26677', '/rpc2/status', (d) => {
-      const s = d as { result: { sync_info: { latest_block_height: string } } };
-      return `Height #${s.result.sync_info.latest_block_height}`;
-    }),
-    probeService('Cosmos REST API (val0)', '127.0.0.1:1317', '/api/cosmos/bank/v1beta1/supply', () => 'Bank & module REST serving'),
-    probeService('PostgreSQL Indexer API', '127.0.0.1:8080', '/indexer/health', () => 'Indexer healthy'),
-    probeService('Testnet Faucet Service', '127.0.0.1:8081', '/faucet/health', () => 'Faucet online'),
+    ...XPL_CHAIN.validatorRpcs.map((n) =>
+      probeService(n.label, n.rpcPath, `${n.rpcPath}/status`, (d) => {
+        const s = d as { result: { sync_info: { latest_block_height: string; catching_up: boolean } } };
+        return `Height #${s.result.sync_info.latest_block_height} · catching_up=${s.result.sync_info.catching_up}`;
+      })
+    ),
+    probeService('Cosmos REST API', XPL_CHAIN.apiProxyBase, `${XPL_CHAIN.apiProxyBase}/cosmos/bank/v1beta1/supply`, () => 'Bank & module REST serving'),
+    probeService('PostgreSQL Indexer API', XPL_CHAIN.indexerBase, `${XPL_CHAIN.indexerBase}/health`, () => 'Indexer healthy'),
+    probeService('Testnet Faucet Service', XPL_CHAIN.faucetBase, `${XPL_CHAIN.faucetBase}/health`, () => 'Faucet online'),
   ]);
 }

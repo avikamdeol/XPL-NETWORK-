@@ -1,8 +1,17 @@
 import { fromBech32 } from '@cosmjs/encoding';
 
+const env = import.meta.env;
+const stripSlash = (u: string) => u.replace(/\/+$/, '');
+
+const RPC_BASE = stripSlash(env.VITE_RPC_URL || '/rpc0');
+const API_BASE = stripSlash(env.VITE_REST_URL || '/api');
+const INDEXER_BASE = stripSlash(env.VITE_INDEXER_URL || '/indexer');
+const FAUCET_BASE = stripSlash(env.VITE_FAUCET_URL || '/faucet');
+const IS_CUSTOM_RPC = Boolean(env.VITE_RPC_URL);
+
 export const XPL_CHAIN = {
-  chainId: 'xpl-local-1',
-  chainName: 'XPL Network Localnet',
+  chainId: env.VITE_CHAIN_ID || 'xpl-local-1',
+  chainName: env.VITE_CHAIN_NAME || 'XPL Network Localnet',
   coinName: 'XPL Coin',
   baseDenom: 'uxpl',
   displayDenom: 'XPL',
@@ -23,14 +32,25 @@ export const XPL_CHAIN = {
       address: 'xpl1g68cpe5vaxj3erdrf7ej7cktch73lr2y2hj3lc',
     },
   ],
-  rpcProxyBase: '/rpc0',
-  apiProxyBase: '/api',
-  validatorRpcs: [
-    { id: 'val0', label: 'Validator 0', rpcPath: '/rpc0', port: '26657' },
-    { id: 'val1', label: 'Validator 1', rpcPath: '/rpc1', port: '26667' },
-    { id: 'val2', label: 'Validator 2', rpcPath: '/rpc2', port: '26677' },
-  ],
+  rpcProxyBase: RPC_BASE,
+  apiProxyBase: API_BASE,
+  indexerBase: INDEXER_BASE,
+  faucetBase: FAUCET_BASE,
+  validatorRpcs: IS_CUSTOM_RPC
+    ? [{ id: 'primary', label: 'Primary Public RPC', rpcPath: RPC_BASE, port: '443' }]
+    : [
+        { id: 'val0', label: 'Validator 0', rpcPath: '/rpc0', port: '26657' },
+        { id: 'val1', label: 'Validator 1', rpcPath: '/rpc1', port: '26667' },
+        { id: 'val2', label: 'Validator 2', rpcPath: '/rpc2', port: '26677' },
+      ],
 } as const;
+
+export function getAbsoluteRpcUrl(): string {
+  if (/^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase)) {
+    return XPL_CHAIN.rpcProxyBase;
+  }
+  return `${window.location.origin}${XPL_CHAIN.rpcProxyBase}`;
+}
 
 const MICRO_FACTOR = 1_000_000n;
 
