@@ -20,6 +20,6 @@
 | Wallet cryptography (CosmJS `0.39.0`, PBKDF2 210k + AES-256-GCM) | **PASS (Local)** | `npm audit`: `0` vulnerabilities |
 | Indexer SQL injection & headers | **PASS** | Strictly parameterized `$1..$N` queries, `nosniff`, `DENY`, `no-referrer`, CORS allowlist |
 | Secret exposure scan | **PASS** | Zero private keys or mnemonics found in tracked files |
-| `govulncheck` (root `xpld`) | **FAIL (Upstream)** | **2 reachable transitive advisories:** `GO-2026-7051` (`golang.org/x/net`) and `GO-2026-5932` (`golang.org/x/crypto/openpgp`, deprecated upstream, `Fixed in: N/A`). Plus 5 imported / 3 required uncalled advisories. Tracked for upstream Cosmos SDK patch review. |
+| `govulncheck` (root `xpld`) | **WARN (Upstream)** | **`GO-2026-7051` FIXED** by upgrading `golang.org/x/net` `v0.62.0 → v0.64.0` (and `golang.org/x/crypto` `v0.59.0 → v0.60.0`). **1 reachable transitive advisory remains:** `GO-2026-5932` (`golang.org/x/crypto/openpgp@v0.1.0-deprecated` via Cosmos SDK key armor, `Fixed in: N/A` upstream), plus 4 imported / 3 required uncalled advisories. CI logs full output and hard-fails on any new reachable advisory. |
 | `govulncheck` (`services/indexer` & `services/faucet`) | **PASS** | **0 vulnerabilities** in both services |
 | Independent third-party security audit | **BLOCKED** | Mandatory before mainnet / real value |

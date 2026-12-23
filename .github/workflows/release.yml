@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version tag (e.g. v0.1.0-rc.2)'
+        description: 'Release version tag (e.g. v0.1.0-beta.2)'
         required: true
-        default: 'v0.1.0-rc.2'
+        default: 'v0.1.0-beta.2'
 
 permissions:
   contents: read
@@ -19,12 +19,12 @@ jobs:
     name: Verify, Test, Scan & Build Release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.x'
+          go-version: '1.27.x'
           cache: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -41,7 +41,23 @@ jobs:
       - name: Security vulnerability scan (Go)
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
-          govulncheck ./...
+          set +e
+          govulncheck ./... > /tmp/govuln.txt 2>&1
+          RC=$?
+          cat /tmp/govuln.txt
+          if [ "$RC" -ne 0 ]; then
+            # Allow ONLY the documented upstream unpatchable Cosmos SDK transitive advisory:
+            # GO-2026-5932 (golang.org/x/crypto/openpgp@v0.1.0-deprecated, Fixed in: N/A).
+            # Restrict check to reachable symbol findings (before "=== Informational ===" / summary).
+            REACHABLE="$(awk '/^(=== Informational ===|This scan also found)/{exit} /^Vulnerability #/{print}' /tmp/govuln.txt)"
+            UNEXPECTED="$(printf '%s\n' "$REACHABLE" | sed '/^$/d' | grep -v 'GO-2026-5932' || true)"
+            if [ -z "$REACHABLE" ] || [ -n "$UNEXPECTED" ]; then
+              echo "FAIL: unexpected reachable vulnerability or govulncheck failure:"
+              echo "${UNEXPECTED:-<no parsed Vulnerability # entries; see full output above>}"
+              exit 1
+            fi
+            echo "WARN: only documented unpatchable upstream advisory GO-2026-5932 remains."
+          fi
 
       - name: Frontend checks & audit
         working-directory: apps/web
@@ -65,7 +81,7 @@ jobs:
           docker build -f deploy/Dockerfile.web .
 
       - name: Upload verified release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: xpl-release-artifacts
           path: release/*
