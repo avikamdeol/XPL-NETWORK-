@@ -29,6 +29,7 @@ import {
   generateNewWallet,
   getStoredVaultMeta,
   importWalletFromMnemonic,
+  resetSigningClient,
   saveEncryptedVault,
   sendXplTransaction,
   unlockEncryptedVault,
@@ -205,6 +206,7 @@ export function WalletTab({
   };
 
   const handleLock = () => {
+    if (unlockedWallet) resetSigningClient(unlockedWallet);
     onWalletChange(null, null);
     setPendingMnemonic('');
     setPassword('');
@@ -214,6 +216,7 @@ export function WalletTab({
   };
 
   const handleDeleteVault = () => {
+    if (unlockedWallet) resetSigningClient(unlockedWallet);
     deleteEncryptedVault();
     onWalletChange(null, null);
     setVaultMeta({ exists: false, address: null });

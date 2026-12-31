@@ -33,7 +33,7 @@ export function parseXplToUxpl(input: string): string | null {
 
 export function isValidXplAddress(addr: string): boolean {
   try {
-    const decoded = fromBech32(addr.trim());
+    const decoded = fromBech32(addr.trim(), 90);
     return decoded.prefix === XPL_DEFAULTS.prefix && decoded.data.length === 20;
   } catch {
     return false;
@@ -103,8 +103,11 @@ export class XplClient {
     if (!isValidXplAddress(from) || !isValidXplAddress(to)) {
       throw new Error('Invalid xpl1 address');
     }
-    const client = await SigningStargateClient.connectWithSigner(this.rpcUrl, signer, {
+    const normalizedRpc = this.rpcUrl.endsWith('/') ? this.rpcUrl : `${this.rpcUrl}/`;
+    const client = await SigningStargateClient.connectWithSigner(normalizedRpc, signer, {
       gasPrice: GasPrice.fromString(XPL_DEFAULTS.gasPrice),
+      broadcastPollIntervalMs: 600,
+      broadcastTimeoutMs: 30_000,
     });
     try {
       return await client.sendTokens(
