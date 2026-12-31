@@ -81,33 +81,37 @@ export function FaucetTab({ defaultAddress = '' }: { defaultAddress?: string }) 
 
         {offline ? (
           <div className="surface-elevated p-4 text-xs text-slate-300 space-y-2">
-            <p className="font-semibold text-amber-300">Faucet service offline / not deployed locally</p>
+            <p className="font-semibold text-amber-300">Faucet service offline / not deployed yet</p>
             <p>
-              This UI never fakes token drips. To start the faucet daemon locally (dry-run safe mode):
+              This UI never fakes token drips. To deploy the rate-limited faucet daemon (<span className="mono">services/faucet/</span>), run it against a funded testnet key or test locally:
             </p>
             <pre className="mono bg-slate-950 border border-slate-800 rounded-lg p-3 overflow-x-auto text-slate-200">
 {`cd services/faucet
-FAUCET_NETWORK_MODE=localnet CHAIN_ID=xpl-local-1 FAUCET_DRY_RUN=true go run .`}
+FAUCET_NETWORK_MODE=localnet CHAIN_ID=${XPL_CHAIN.chainId} FAUCET_DRY_RUN=true go run .`}
             </pre>
+          </div>
+        ) : !faucetStatus ? (
+          <div className="surface-elevated p-4 text-xs text-slate-400">
+            Checking faucet status…
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
             <div className="surface-elevated p-3">
               <div className="text-slate-400">Drip Amount</div>
               <div className="mono text-slate-100 mt-1">
-                {formatUxplToXpl(faucetStatus!.drip_amount_uxpl)} XPL
+                {formatUxplToXpl(faucetStatus.drip_amount_uxpl)} XPL
               </div>
             </div>
             <div className="surface-elevated p-3">
               <div className="text-slate-400">Daily Used</div>
               <div className="mono text-slate-100 mt-1">
-                {formatUxplToXpl(faucetStatus!.daily_spent_uxpl)} / {formatUxplToXpl(faucetStatus!.daily_cap_uxpl)}
+                {formatUxplToXpl(faucetStatus.daily_spent_uxpl)} / {formatUxplToXpl(faucetStatus.daily_cap_uxpl)}
               </div>
             </div>
             <div className="surface-elevated p-3">
               <div className="text-slate-400">Mode</div>
               <div className="mono text-blue-300 mt-1">
-                {faucetStatus!.chain_id}{faucetStatus!.dry_run ? ' (dry-run)' : ''}
+                {faucetStatus.chain_id}{faucetStatus.dry_run ? ' (dry-run)' : ''}
               </div>
             </div>
           </div>

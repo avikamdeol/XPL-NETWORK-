@@ -1,6 +1,6 @@
 import { Activity, ArrowRightLeft, Blocks, Coins, Server, ShieldCheck } from 'lucide-react';
 import { type NetworkSnapshot } from '../lib/api';
-import { formatRelativeTime, formatUxplToXpl, truncateMiddle } from '../lib/chain';
+import { formatRelativeTime, formatUxplToXpl, truncateMiddle, XPL_CHAIN } from '../lib/chain';
 
 interface OverviewTabProps {
   snapshot: NetworkSnapshot | null;
@@ -153,7 +153,7 @@ export function OverviewTab({
             {online ? `${activeVals} / ${totalVals}` : 'Unavailable'}
           </p>
           <p className="mt-1 text-xs text-slate-400">
-            CometBFT BFT · local host test only
+            CometBFT BFT · {/^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase) ? 'public preview node' : 'local host test only'}
           </p>
         </div>
 
@@ -182,10 +182,12 @@ export function OverviewTab({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
           <h2 id="node-sync-heading" className="text-sm font-semibold text-slate-100 flex items-center gap-2">
             <Server className="w-4 h-4 text-blue-400" aria-hidden="true" />
-            Live Multi-Validator Node Synchronization
+            Live Node Synchronization
           </h2>
           <span className="text-xs text-slate-400">
-            Polled live from 127.0.0.1 RPC every 2s
+            {/^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase)
+              ? `Polled live from ${XPL_CHAIN.rpcProxyBase} every 5s`
+              : 'Polled live from 127.0.0.1 RPC every 2s'}
           </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -234,7 +236,9 @@ export function OverviewTab({
           ))}
         </div>
         <p className="mt-3 text-xs text-slate-400">
-          Note: All three validator processes run on this computer for development testing. Real decentralization requires independent operators and separate infrastructure.
+          {/^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase)
+            ? 'Note: Single-server public preview node for testing. Real decentralization requires 3+ independent operators on separate infrastructure.'
+            : 'Note: All three validator processes run on this computer for development testing. Real decentralization requires independent operators and separate infrastructure.'}
         </p>
       </section>
 

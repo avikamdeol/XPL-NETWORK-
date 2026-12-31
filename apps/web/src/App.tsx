@@ -107,7 +107,7 @@ export default function App() {
                 defaultValue="localnet"
                 className="text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 mono"
               >
-                <option value="localnet">XPL Localnet ({XPL_CHAIN.chainId})</option>
+                <option value="active">{XPL_CHAIN.chainName} ({XPL_CHAIN.chainId})</option>
                 <option value="testnet" disabled>XPL Testnet (Not Yet Deployed)</option>
               </select>
 
