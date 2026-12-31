@@ -91,7 +91,7 @@ export function WalletTab({
       setWatchBal(bal);
       setWatchTxs(txs);
     } catch {
-      setWatchError('Could not load live balance. Make sure localnet is running.');
+      setWatchError('Could not load live balance from node RPC/REST. Retrying…');
     }
   };
 
@@ -483,7 +483,7 @@ export function WalletTab({
                     Wallet Unlocked · {XPL_CHAIN.chainId}
                   </span>
                   <p className="mono text-3xl font-semibold text-slate-100 mt-1">
-                    {watchBal ? `${formatUxplToXpl(watchBal.availableUxpl)} XPL` : 'Loading…'}
+                    {watchBal ? `${formatUxplToXpl(watchBal.availableUxpl)} XPL` : watchError ? 'Unavailable' : 'Loading…'}
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5 mono">
                     Staked: {watchBal ? `${formatUxplToXpl(watchBal.stakedUxpl)} XPL` : '—'} · 1 XPL = 1,000,000 uxpl
@@ -619,7 +619,7 @@ export function WalletTab({
                   <div className="min-w-0">
                     <p className="mono text-xs text-slate-400 break-all">{watchAddress}</p>
                     <p className="mono text-2xl font-semibold text-slate-100 mt-1">
-                      {watchBal ? `${formatUxplToXpl(watchBal.availableUxpl)} XPL` : 'Loading…'}
+                      {watchBal ? `${formatUxplToXpl(watchBal.availableUxpl)} XPL` : watchError ? 'Unavailable' : 'Loading…'}
                     </p>
                     {watchBal && (
                       <p className="mono text-xs text-slate-500">

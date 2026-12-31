@@ -63,6 +63,15 @@
     }
   }
 
+  handle_path /faucet/* {
+    request_body {
+      max_size 16KB
+    }
+    reverse_proxy faucet:8081 {
+      header_down -Access-Control-Allow-Origin
+    }
+  }
+
   handle {
     respond `{"service":"xpl-public-node","routes":["/health","/rpc/status","/api/cosmos/base/tendermint/v1beta1/node_info","/indexer/health"]}` 200
   }

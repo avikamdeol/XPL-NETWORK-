@@ -87,8 +87,42 @@ services:
       retries: 10
       start_period: 15s
 
+  faucet:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.faucet
+    restart: unless-stopped
+    depends_on:
+      xpld:
+        condition: service_healthy
+    volumes:
+      - faucet_public_data:/data/faucet
+    environment:
+      FAUCET_NETWORK_MODE: testnet
+      CHAIN_ID: ${CHAIN_ID}
+      XPL_NODE_RPC: tcp://xpld:26657
+      XPLD_BINARY: /usr/local/bin/xpld
+      XPLD_HOME: /data/faucet
+      FAUCET_KEY_NAME: faucet
+      KEYRING_BACKEND: test
+      DRIP_AMOUNT_UXPL: "10000000"
+      ADDR_COOLDOWN_SECONDS: "3600"
+      IP_COOLDOWN_SECONDS: "60"
+      DAILY_CAP_UXPL: "1000000000"
+      TRUST_PROXY_HEADERS: "true"
+      LISTEN_ADDR: 0.0.0.0:8081
+      ALLOWED_ORIGINS: ${FRONTEND_ORIGIN}
+      FAUCET_DRY_RUN: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
 volumes:
   caddy_public_data:
   caddy_public_config:
   xpld_public_data:
   pg_public_data:
+  faucet_public_data:
