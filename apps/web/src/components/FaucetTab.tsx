@@ -62,9 +62,22 @@ export function FaucetTab({ defaultAddress = '' }: { defaultAddress?: string }) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ address: addr.trim() }),
       });
-      const data = (await r.json()) as { tx_hash?: string; error?: string; status?: string };
+      const rawText = await r.text();
+      let data: { tx_hash?: string; error?: string; status?: string } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as { tx_hash?: string; error?: string; status?: string };
+        } catch {
+          data = {};
+        }
+      }
       if (!r.ok) {
-        setResp({ ok: false, text: data.error || `Request rejected (HTTP ${r.status})` });
+        setResp({
+          ok: false,
+          text:
+            data.error ||
+            `Faucet returned HTTP ${r.status}. If a transfer was already triggered, check your balance in a few seconds.`,
+        });
       } else {
         setResp({ ok: true, text: `Submitted (${data.status}): ${data.tx_hash || 'ok'}` });
       }

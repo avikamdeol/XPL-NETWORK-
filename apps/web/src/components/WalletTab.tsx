@@ -77,7 +77,7 @@ export function WalletTab({
   const [amountXpl, setAmountXpl] = useState('');
   const [memo, setMemo] = useState('');
   const [sendError, setSendError] = useState('');
-  const [sendResult, setSendResult] = useState<{ txHash: string; height: number } | null>(null);
+  const [sendResult, setSendResult] = useState<{ txHash: string; height?: number; pending?: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
 
   // Native <dialog> ref for pre-sign confirmation
@@ -280,18 +280,23 @@ export function WalletTab({
     try {
       setBusy(true);
       setSendError('');
+      setSendResult(null);
       const res = await sendXplTransaction({
         wallet: unlockedWallet,
         fromAddress: activeAddress,
         toAddress: recipient.trim(),
         amountUxpl: uxpl,
         memo,
+        onSubmitted: (txHash) => {
+          setSendResult({ txHash, pending: true });
+        },
       });
       setSendResult({ txHash: res.txHash, height: res.height });
       setAmountXpl('');
       setMemo('');
-      await refreshBalance(activeAddress);
+      void refreshBalance(activeAddress);
     } catch (err) {
+      setSendResult((prev) => (prev?.pending ? prev : null));
       setSendError(err instanceof Error ? err.message : 'Transaction failed.');
     } finally {
       setBusy(false);
@@ -621,12 +626,25 @@ export function WalletTab({
                   </p>
                 )}
                 {sendResult && (
-                  <div role="status" className="text-xs text-emerald-200 bg-emerald-950/40 border border-emerald-500/30 rounded-lg p-3 space-y-1">
-                    <p className="font-semibold">Transaction confirmed in block #{sendResult.height}!</p>
+                  <div
+                    role="status"
+                    className={`text-xs rounded-lg p-3 space-y-1 border ${
+                      sendResult.pending
+                        ? 'text-blue-200 bg-blue-950/40 border-blue-500/30'
+                        : 'text-emerald-200 bg-emerald-950/40 border-emerald-500/30'
+                    }`}
+                  >
+                    <p className="font-semibold">
+                      {sendResult.pending
+                        ? 'Broadcasted! Confirming in next block (~2s)…'
+                        : `Transaction confirmed in block #${sendResult.height}!`}
+                    </p>
                     <button
                       type="button"
                       onClick={() => onInspectTx(sendResult.txHash)}
-                      className="mono text-emerald-300 underline break-all text-left cursor-pointer"
+                      className={`mono underline break-all text-left cursor-pointer ${
+                        sendResult.pending ? 'text-blue-300' : 'text-emerald-300'
+                      }`}
                     >
                       {sendResult.txHash}
                     </button>

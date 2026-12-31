@@ -1,6 +1,6 @@
 import { type DirectSecp256k1HdWallet } from '@cosmjs/proto-signing';
-import { GasPrice, SigningStargateClient } from '@cosmjs/stargate';
-import { getAbsoluteRpcUrl, IS_REMOTE_RPC, XPL_CHAIN } from './chain';
+import { IS_REMOTE_RPC, XPL_CHAIN } from './chain';
+import { getSigningClient, resetSigningClient } from './vault';
 
 export interface StakingParams {
   unbondingTime: string;
@@ -137,11 +137,7 @@ export async function delegateXpl(
   validator: string,
   amountUxpl: string
 ) {
-  const client = await SigningStargateClient.connectWithSigner(
-    getAbsoluteRpcUrl(),
-    wallet,
-    { gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`) }
-  );
+  const client = await getSigningClient(wallet);
   try {
     return await client.delegateTokens(
       delegator,
@@ -149,8 +145,9 @@ export async function delegateXpl(
       { denom: XPL_CHAIN.baseDenom, amount: amountUxpl },
       { amount: [{ denom: XPL_CHAIN.baseDenom, amount: '1500' }], gas: '300000' }
     );
-  } finally {
-    client.disconnect();
+  } catch (err) {
+    resetSigningClient(wallet);
+    throw err;
   }
 }
 
@@ -160,11 +157,7 @@ export async function undelegateXpl(
   validator: string,
   amountUxpl: string
 ) {
-  const client = await SigningStargateClient.connectWithSigner(
-    getAbsoluteRpcUrl(),
-    wallet,
-    { gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`) }
-  );
+  const client = await getSigningClient(wallet);
   try {
     return await client.undelegateTokens(
       delegator,
@@ -172,8 +165,9 @@ export async function undelegateXpl(
       { denom: XPL_CHAIN.baseDenom, amount: amountUxpl },
       { amount: [{ denom: XPL_CHAIN.baseDenom, amount: '1500' }], gas: '300000' }
     );
-  } finally {
-    client.disconnect();
+  } catch (err) {
+    resetSigningClient(wallet);
+    throw err;
   }
 }
 
@@ -182,11 +176,7 @@ export async function claimAllRewards(
   delegator: string,
   validators: string[]
 ) {
-  const client = await SigningStargateClient.connectWithSigner(
-    getAbsoluteRpcUrl(),
-    wallet,
-    { gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`) }
-  );
+  const client = await getSigningClient(wallet);
   try {
     const msgs = validators.map((v) => ({
       typeUrl: '/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward',
@@ -197,8 +187,9 @@ export async function claimAllRewards(
       msgs,
       { amount: [{ denom: XPL_CHAIN.baseDenom, amount: '1500' }], gas: '300000' }
     );
-  } finally {
-    client.disconnect();
+  } catch (err) {
+    resetSigningClient(wallet);
+    throw err;
   }
 }
 
@@ -208,11 +199,7 @@ export async function castGovVote(
   proposalId: string,
   option: 1 | 2 | 3 | 4
 ) {
-  const client = await SigningStargateClient.connectWithSigner(
-    getAbsoluteRpcUrl(),
-    wallet,
-    { gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`) }
-  );
+  const client = await getSigningClient(wallet);
   try {
     const msg = {
       typeUrl: '/cosmos.gov.v1.MsgVote',
@@ -228,8 +215,9 @@ export async function castGovVote(
       [msg],
       { amount: [{ denom: XPL_CHAIN.baseDenom, amount: '1000' }], gas: '200000' }
     );
-  } finally {
-    client.disconnect();
+  } catch (err) {
+    resetSigningClient(wallet);
+    throw err;
   }
 }
 

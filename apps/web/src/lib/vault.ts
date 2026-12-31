@@ -150,37 +150,101 @@ export function deleteEncryptedVault(): void {
   localStorage.removeItem(VAULT_STORAGE_KEY);
 }
 
+const BROADCAST_POLL_INTERVAL_MS = 600;
+const BROADCAST_TIMEOUT_MS = 30_000;
+
+const clientCache = new WeakMap<DirectSecp256k1HdWallet, Promise<SigningStargateClient>>();
+
+export function getSigningClient(wallet: DirectSecp256k1HdWallet): Promise<SigningStargateClient> {
+  const existing = clientCache.get(wallet);
+  if (existing) return existing;
+  const created = SigningStargateClient.connectWithSigner(getAbsoluteRpcUrl(), wallet, {
+    gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`),
+    broadcastPollIntervalMs: BROADCAST_POLL_INTERVAL_MS,
+    broadcastTimeoutMs: BROADCAST_TIMEOUT_MS,
+  }).catch((err) => {
+    clientCache.delete(wallet);
+    throw err;
+  });
+  clientCache.set(wallet, created);
+  return created;
+}
+
+export function resetSigningClient(wallet: DirectSecp256k1HdWallet): void {
+  const existing = clientCache.get(wallet);
+  clientCache.delete(wallet);
+  if (existing) {
+    void existing.then((c) => c.disconnect()).catch(() => {});
+  }
+}
+
+async function waitForTxConfirmation(
+  client: SigningStargateClient,
+  txHash: string,
+  timeoutMs = BROADCAST_TIMEOUT_MS,
+  pollIntervalMs = BROADCAST_POLL_INTERVAL_MS
+) {
+  const deadline = Date.now() + timeoutMs;
+  let first = true;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, first ? 400 : pollIntervalMs));
+    first = false;
+    try {
+      const tx = await client.getTx(txHash);
+      if (tx) return tx;
+    } catch {
+      // Transient RPC blip during polling; retry until deadline.
+    }
+  }
+  throw new Error(
+    `Transaction ${txHash} was submitted to the mempool but not yet indexed after ${timeoutMs / 1000}s. Check it in the Explorer.`
+  );
+}
+
 export async function sendXplTransaction(params: {
   wallet: DirectSecp256k1HdWallet;
   fromAddress: string;
   toAddress: string;
   amountUxpl: string;
   memo?: string;
+  onSubmitted?: (txHash: string) => void;
 }): Promise<{ txHash: string; height: number; gasUsed: string }> {
-  const rpcEndpoint = getAbsoluteRpcUrl();
-  const client = await SigningStargateClient.connectWithSigner(rpcEndpoint, params.wallet, {
-    gasPrice: GasPrice.fromString(`${XPL_CHAIN.gasPriceUxpl}${XPL_CHAIN.baseDenom}`),
-  });
+  const client = await getSigningClient(params.wallet);
+  const sendMsg = {
+    typeUrl: '/cosmos.bank.v1beta1.MsgSend',
+    value: {
+      fromAddress: params.fromAddress,
+      toAddress: params.toAddress,
+      amount: [{ denom: XPL_CHAIN.baseDenom, amount: params.amountUxpl }],
+    },
+  };
+  const fee = {
+    amount: [{ denom: XPL_CHAIN.baseDenom, amount: XPL_CHAIN.defaultSendFeeUxpl }],
+    gas: String(XPL_CHAIN.defaultSendGas),
+  };
+
+  let txHash: string;
   try {
-    const result = await client.sendTokens(
+    txHash = await client.signAndBroadcastSync(
       params.fromAddress,
-      params.toAddress,
-      [{ denom: XPL_CHAIN.baseDenom, amount: params.amountUxpl }],
-      {
-        amount: [{ denom: XPL_CHAIN.baseDenom, amount: XPL_CHAIN.defaultSendFeeUxpl }],
-        gas: String(XPL_CHAIN.defaultSendGas),
-      },
+      [sendMsg],
+      fee,
       params.memo?.trim() || ''
     );
-    if (result.code !== 0) {
-      throw new Error(result.rawLog || `Transaction failed with code ${result.code}`);
-    }
-    return {
-      txHash: result.transactionHash,
-      height: result.height,
-      gasUsed: String(result.gasUsed),
-    };
-  } finally {
-    client.disconnect();
+  } catch (err) {
+    resetSigningClient(params.wallet);
+    throw err;
   }
+
+  params.onSubmitted?.(txHash);
+
+  const result = await waitForTxConfirmation(client, txHash);
+  if (result.code !== 0) {
+    throw new Error(result.rawLog || `Transaction failed with code ${result.code}`);
+  }
+  return {
+    txHash: result.hash,
+    height: result.height,
+    gasUsed: String(result.gasUsed),
+  };
 }

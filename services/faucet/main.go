@@ -342,7 +342,9 @@ func cliDispatcher(cfg Config) Dispatcher {
 		if cfg.DryRun {
 			return "DRYRUN_NO_TX_BROADCAST", nil
 		}
-		cmd := exec.CommandContext(ctx, cfg.BinaryPath,
+		execCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(execCtx, cfg.BinaryPath,
 			"tx", "bank", "send", cfg.KeyName, addr,
 			fmt.Sprintf("%d%s", amountUxpl, cfg.Denom),
 			"--chain-id", cfg.ChainID,
@@ -437,8 +439,8 @@ func main() {
 		Addr:              cfg.ListenAddr,
 		Handler:           fs,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      45 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
