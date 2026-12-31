@@ -1,0 +1,69 @@
+# XPL Network — Single-Server Public Node Caddyfile (Vercel Frontend + Backend API)
+#
+# Use this when the web frontend is ALREADY hosted on Vercel (e.g. https://xpl.xploreon.space)
+# and this single Ubuntu server hosts:
+#   - /rpc/*     -> xpld CometBFT RPC (admin/debug routes blocked)
+#   - /api/*     -> xpld Cosmos REST API
+#   - /indexer/* -> PostgreSQL Explorer Indexer API
+#   - /health    -> basic health check
+#
+# Required env vars:
+#   API_DOMAIN=node.xpl.xploreon.space
+#   FRONTEND_ORIGIN=https://xpl.xploreon.space
+
+{$API_DOMAIN} {
+  encode zstd gzip
+
+  # Strict CORS for the Vercel frontend only (no wildcard '*')
+  # Set once globally so OPTIONS preflight never emits duplicate headers.
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    Access-Control-Allow-Origin "{$FRONTEND_ORIGIN}"
+    Access-Control-Allow-Methods "GET, POST, OPTIONS"
+    Access-Control-Allow-Headers "Content-Type, Accept"
+    Access-Control-Max-Age "600"
+    Vary "Origin"
+  }
+
+  @cors_preflight method OPTIONS
+  handle @cors_preflight {
+    respond "" 204
+  }
+
+  handle /health {
+    respond `{"ok":true,"service":"xpl-public-node"}` 200
+  }
+
+  handle_path /rpc/* {
+    request_body {
+      max_size 1MB
+    }
+    @blocked path /unsafe* /dial_seeds* /dial_peers* /debug* /dump_consensus_state*
+    respond @blocked 403
+    reverse_proxy xpld:26657 {
+      header_down -Access-Control-Allow-Origin
+    }
+  }
+
+  handle_path /api/* {
+    request_body {
+      max_size 1MB
+    }
+    reverse_proxy xpld:1317 {
+      header_down -Access-Control-Allow-Origin
+    }
+  }
+
+  handle_path /indexer/* {
+    reverse_proxy indexer:8080 {
+      header_down -Access-Control-Allow-Origin
+    }
+  }
+
+  handle {
+    respond `{"service":"xpl-public-node","routes":["/health","/rpc/status","/api/cosmos/base/tendermint/v1beta1/node_info","/indexer/health"]}` 200
+  }
+}

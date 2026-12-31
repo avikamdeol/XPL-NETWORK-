@@ -1,0 +1,94 @@
+# XPL Network — Single-Server Public Preview Node (Pairs with Vercel Frontend)
+#
+# Runs 24/7 on ONE Ubuntu 24.04 server (recommended min: 2 GB RAM, 25 GB SSD):
+#   - xpld      : preview chain node (PebbleDB, RPC/REST on internal Docker network only)
+#   - postgres  : PostgreSQL 16 for explorer search/history
+#   - indexer   : Go indexer syncing committed blocks from xpld into postgres
+#   - caddy     : automatic HTTPS + strict CORS for your Vercel domain
+#
+# NOTE: A single server is an experimental public preview node, NOT a decentralized network.
+#       Add 3+ independent validator machines before claiming decentralization.
+
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      xpld:
+        condition: service_healthy
+      indexer:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile.public-node:/etc/caddy/Caddyfile:ro
+      - caddy_public_data:/data
+      - caddy_public_config:/config
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN}
+
+  xpld:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.xpld
+    restart: unless-stopped
+    command: ["start", "--home", "/home/xpl/.xpld"]
+    volumes:
+      - xpld_public_data:/home/xpl/.xpld
+    ports:
+      - "26656:26656" # P2P only; RPC (26657) & REST (1317) stay strictly inside Docker
+    environment:
+      GOMEMLIMIT: ${XPLD_GOMEMLIMIT:-1200MiB}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:26657/status >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: xpl_explorer
+      POSTGRES_USER: xpl
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pg_public_data:/var/lib/postgresql/data
+      - ../services/indexer/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xpl -d xpl_explorer"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  indexer:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.indexer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      xpld:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://xpl:${POSTGRES_PASSWORD}@postgres:5432/xpl_explorer?sslmode=disable
+      XPL_RPC_URL: http://xpld:26657
+      XPL_REST_URL: http://xpld:1317
+      LISTEN_ADDR: 0.0.0.0:8080
+      ALLOWED_ORIGINS: ${FRONTEND_ORIGIN}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  caddy_public_data:
+  caddy_public_config:
+  xpld_public_data:
+  pg_public_data:
