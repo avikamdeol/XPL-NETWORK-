@@ -8,6 +8,7 @@ const API_BASE = stripSlash(env.VITE_REST_URL || '/api');
 const INDEXER_BASE = stripSlash(env.VITE_INDEXER_URL || '/indexer');
 const FAUCET_BASE = stripSlash(env.VITE_FAUCET_URL || '/faucet');
 const IS_CUSTOM_RPC = Boolean(env.VITE_RPC_URL);
+export const IS_REMOTE_RPC = /^https?:\/\//i.test(RPC_BASE);
 
 export const XPL_CHAIN = {
   chainId: env.VITE_CHAIN_ID || 'xpl-local-1',
@@ -46,10 +47,12 @@ export const XPL_CHAIN = {
 } as const;
 
 export function getAbsoluteRpcUrl(): string {
-  if (/^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase)) {
-    return XPL_CHAIN.rpcProxyBase;
-  }
-  return `${window.location.origin}${XPL_CHAIN.rpcProxyBase}`;
+  const base = /^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase)
+    ? XPL_CHAIN.rpcProxyBase
+    : `${window.location.origin}${XPL_CHAIN.rpcProxyBase}`;
+  // Trailing slash ensures path-based reverse proxies (e.g. Caddy handle_path /rpc/*)
+  // forward CosmJS JSON-RPC POST requests to the node instead of a catch-all route.
+  return base.endsWith('/') ? base : `${base}/`;
 }
 
 const MICRO_FACTOR = 1_000_000n;
@@ -83,9 +86,20 @@ export function parseXplToUxpl(input: string): string | null {
   return total.toString();
 }
 
+export function getAbsoluteRestUrl(): string {
+  if (/^https?:\/\//i.test(XPL_CHAIN.apiProxyBase)) {
+    return XPL_CHAIN.apiProxyBase;
+  }
+  return `${window.location.origin}${XPL_CHAIN.apiProxyBase}`;
+}
+
+export function isUintString(value: string | undefined | null): value is string {
+  return Boolean(value && /^\d+$/.test(value));
+}
+
 export function isValidXplAddress(address: string): boolean {
   try {
-    const decoded = fromBech32(address.trim());
+    const decoded = fromBech32(address.trim(), 90);
     return decoded.prefix === XPL_CHAIN.prefix && decoded.data.length === 20;
   } catch {
     return false;

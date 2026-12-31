@@ -37,6 +37,16 @@
     respond `{"ok":true,"service":"xpl-public-node"}` 200
   }
 
+  handle /rpc {
+    request_body {
+      max_size 1MB
+    }
+    rewrite * /
+    reverse_proxy xpld:26657 {
+      header_down -Access-Control-Allow-Origin
+    }
+  }
+
   handle_path /rpc/* {
     request_body {
       max_size 1MB

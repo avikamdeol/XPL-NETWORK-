@@ -11,7 +11,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { fetchNetworkSnapshot, type NetworkSnapshot } from './lib/api';
-import { XPL_CHAIN } from './lib/chain';
+import { IS_REMOTE_RPC, XPL_CHAIN } from './lib/chain';
 import { XplLogo } from './components/Logo';
 import { OverviewTab } from './components/OverviewTab';
 import { ExplorerTab } from './components/ExplorerTab';
@@ -53,7 +53,7 @@ export default function App() {
       }
     };
     void poll();
-    const pollMs = /^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase) ? 5000 : 2000;
+    const pollMs = IS_REMOTE_RPC ? 5000 : 2000;
     const id = setInterval(() => void poll(), pollMs);
     return () => {
       active = false;
@@ -104,7 +104,8 @@ export default function App() {
               <label htmlFor="network-select" className="sr-only">Network selector</label>
               <select
                 id="network-select"
-                defaultValue="localnet"
+                value="active"
+                onChange={() => {}}
                 className="text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 mono"
               >
                 <option value="active">{XPL_CHAIN.chainName} ({XPL_CHAIN.chainId})</option>

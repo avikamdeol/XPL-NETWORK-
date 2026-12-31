@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle, Droplets } from 'lucide-react';
-import { formatUxplToXpl, isValidXplAddress, XPL_CHAIN } from '../lib/chain';
+import { formatUxplToXpl, IS_REMOTE_RPC, isValidXplAddress, XPL_CHAIN } from '../lib/chain';
 
 interface FaucetStatus {
   status: string;
@@ -25,16 +25,27 @@ export function FaucetTab({ defaultAddress = '' }: { defaultAddress?: string }) 
   }, [defaultAddress, addr]);
 
   useEffect(() => {
-    fetch(`${XPL_CHAIN.faucetBase}/api/v1/faucet/status`)
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), IS_REMOTE_RPC ? 10000 : 4000);
+    let active = true;
+    fetch(`${XPL_CHAIN.faucetBase}/api/v1/faucet/status`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error('offline'))))
       .then((d: FaucetStatus) => {
+        if (!active) return;
         setFaucetStatus(d);
         setOffline(false);
       })
       .catch(() => {
+        if (!active) return;
         setFaucetStatus(null);
         setOffline(true);
-      });
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, []);
 
   const handleRequest = async (e: FormEvent) => {
@@ -58,7 +69,12 @@ export function FaucetTab({ defaultAddress = '' }: { defaultAddress?: string }) 
         setResp({ ok: true, text: `Submitted (${data.status}): ${data.tx_hash || 'ok'}` });
       }
     } catch {
-      setResp({ ok: false, text: 'Faucet service is not running locally.' });
+      setResp({
+        ok: false,
+        text: IS_REMOTE_RPC
+          ? 'Could not reach the faucet service.'
+          : 'Faucet service is not running locally.',
+      });
     } finally {
       setBusy(false);
     }

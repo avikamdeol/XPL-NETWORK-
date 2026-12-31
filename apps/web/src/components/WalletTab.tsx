@@ -18,6 +18,7 @@ import { fetchAddressBalance, fetchAddressTxs, type TxSummary } from '../lib/api
 import {
   formatRelativeTime,
   formatUxplToXpl,
+  IS_REMOTE_RPC,
   isValidXplAddress,
   parseXplToUxpl,
   truncateMiddle,
@@ -49,8 +50,6 @@ export function WalletTab({
   onWalletChange,
 }: WalletTabProps) {
   const [vaultMeta, setVaultMeta] = useState(() => getStoredVaultMeta());
-  const setUnlockedWallet = (w: DirectSecp256k1HdWallet | null) => onWalletChange(w, w ? activeAddress : null);
-  const setActiveAddress = (a: string | null) => onWalletChange(unlockedWallet, a);
   const [onboardMode, setOnboardMode] = useState<OnboardMode>(() =>
     getStoredVaultMeta().exists && !unlockedWallet ? 'unlock' : 'none'
   );
@@ -66,9 +65,12 @@ export function WalletTab({
 
   // Live balances & tx history
   const [watchAddress, setWatchAddress] = useState<string>(XPL_CHAIN.sampleAddresses[0].address);
-  const [watchBal, setWatchBal] = useState<{ availableUxpl: string; stakedUxpl: string } | null>(null);
+  const [customWatchInput, setCustomWatchInput] = useState('');
+  const [customWatchError, setCustomWatchError] = useState('');
+  const [watchBal, setWatchBal] = useState<{ address: string; availableUxpl: string; stakedUxpl: string } | null>(null);
   const [watchTxs, setWatchTxs] = useState<TxSummary[]>([]);
   const [watchError, setWatchError] = useState('');
+  const latestInspectedRef = useRef('');
 
   // Send form
   const [recipient, setRecipient] = useState('');
@@ -82,33 +84,66 @@ export function WalletTab({
   const confirmDialogRef = useRef<HTMLDialogElement>(null);
 
   const inspectedAddr = activeAddress ?? watchAddress;
+  latestInspectedRef.current = inspectedAddr;
+  const activeBalance = watchBal && watchBal.address === inspectedAddr ? watchBal : null;
 
   const refreshBalance = async (addr: string) => {
-    if (!isValidXplAddress(addr)) return;
+    if (!isValidXplAddress(addr)) {
+      if (latestInspectedRef.current === addr) {
+        setWatchError('Invalid XPL address format.');
+      }
+      return;
+    }
     try {
-      setWatchError('');
       const [bal, txs] = await Promise.all([fetchAddressBalance(addr), fetchAddressTxs(addr)]);
-      setWatchBal(bal);
+      if (latestInspectedRef.current !== addr) return;
+      setWatchError('');
+      setWatchBal({ address: addr, ...bal });
       setWatchTxs(txs);
     } catch {
+      if (latestInspectedRef.current !== addr) return;
       setWatchError('Could not load live balance from node RPC/REST. Retrying…');
     }
   };
 
   useEffect(() => {
-    void refreshBalance(inspectedAddr);
-    const id = setInterval(() => void refreshBalance(inspectedAddr), 4000);
-    return () => clearInterval(id);
+    setWatchBal(null);
+    setWatchTxs([]);
+    setWatchError('');
+    let active = true;
+    let inFlight = false;
+    const poll = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      try {
+        await refreshBalance(inspectedAddr);
+      } finally {
+        inFlight = false;
+      }
+    };
+    void poll();
+    const id = setInterval(() => void poll(), IS_REMOTE_RPC ? 5000 : 4000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
   }, [inspectedAddr]);
 
   const handleStartCreate = async () => {
     setAuthError('');
     setBackupConfirmed(false);
     setPassword('');
-    const created = await generateNewWallet();
-    setPendingMnemonic(created.mnemonic);
-    setPendingAddress(created.address);
-    setOnboardMode('create');
+    try {
+      setBusy(true);
+      const created = await generateNewWallet();
+      setPendingMnemonic(created.mnemonic);
+      setPendingAddress(created.address);
+      setOnboardMode('create');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Failed to generate wallet.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSaveCreatedWallet = async (e: FormEvent) => {
@@ -170,26 +205,44 @@ export function WalletTab({
   };
 
   const handleLock = () => {
-    setUnlockedWallet(null);
-    setActiveAddress(null);
+    onWalletChange(null, null);
     setPendingMnemonic('');
     setPassword('');
+    setSendError('');
     setSendResult(null);
     setOnboardMode(vaultMeta.exists ? 'unlock' : 'none');
   };
 
   const handleDeleteVault = () => {
     deleteEncryptedVault();
-    setUnlockedWallet(null);
-    setActiveAddress(null);
+    onWalletChange(null, null);
     setVaultMeta({ exists: false, address: null });
+    setPendingMnemonic('');
+    setPassword('');
+    setSendError('');
+    setSendResult(null);
     setOnboardMode('none');
   };
 
   const handleCopy = async (text: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setSendError('Could not copy to clipboard. Please copy the address manually.');
+    }
+  };
+
+  const handleApplyCustomWatch = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = customWatchInput.trim();
+    if (!isValidXplAddress(trimmed)) {
+      setCustomWatchError('Enter a valid XPL address starting with "xpl1".');
+      return;
+    }
+    setCustomWatchError('');
+    setWatchAddress(trimmed);
   };
 
   const handleOpenSendPreview = (e: FormEvent) => {
@@ -206,9 +259,9 @@ export function WalletTab({
       setSendError('Enter a positive XPL amount (up to 6 decimal places).');
       return;
     }
-    if (watchBal) {
+    if (activeBalance) {
       const needed = BigInt(uxpl) + BigInt(XPL_CHAIN.defaultSendFeeUxpl);
-      if (BigInt(watchBal.availableUxpl) < needed) {
+      if (BigInt(activeBalance.availableUxpl) < needed) {
         setSendError(
           `Insufficient balance. You need ${formatUxplToXpl(needed.toString())} XPL (including 0.001 XPL fee).`
         );
@@ -253,7 +306,7 @@ export function WalletTab({
       <div className="surface-card p-4 border-amber-500/30 bg-amber-950/15 flex items-start gap-3">
         <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
         <div className="text-xs text-slate-300 leading-relaxed">
-          <strong className="text-amber-200">Client-side security:</strong> Your recovery phrase and private keys are generated and signed <strong>only inside your browser</strong> using CosmJS &amp; Web Crypto (AES-GCM + PBKDF2). They are never sent to any backend or server. This is an experimental <strong>localnet ({XPL_CHAIN.chainId})</strong> — never store real money here.
+          <strong className="text-amber-200">Client-side security:</strong> Your recovery phrase and private keys are generated and signed <strong>only inside your browser</strong> using CosmJS &amp; Web Crypto (AES-GCM + PBKDF2). They are never sent to any backend or server. This is an experimental <strong>{IS_REMOTE_RPC ? 'public preview network' : 'localnet'} ({XPL_CHAIN.chainId})</strong> — never store real money here.
         </div>
       </div>
 
@@ -483,11 +536,12 @@ export function WalletTab({
                     Wallet Unlocked · {XPL_CHAIN.chainId}
                   </span>
                   <p className="mono text-3xl font-semibold text-slate-100 mt-1">
-                    {watchBal ? `${formatUxplToXpl(watchBal.availableUxpl)} XPL` : watchError ? 'Unavailable' : 'Loading…'}
+                    {activeBalance ? `${formatUxplToXpl(activeBalance.availableUxpl)} XPL` : watchError ? 'Unavailable' : 'Loading…'}
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5 mono">
-                    Staked: {watchBal ? `${formatUxplToXpl(watchBal.stakedUxpl)} XPL` : '—'} · 1 XPL = 1,000,000 uxpl
+                    Staked: {activeBalance ? `${formatUxplToXpl(activeBalance.stakedUxpl)} XPL` : '—'} · 1 XPL = 1,000,000 uxpl
                   </p>
+                  {watchError && <p className="text-xs text-red-300 mt-1">{watchError}</p>}
                 </div>
                 <button
                   type="button"
@@ -604,7 +658,10 @@ export function WalletTab({
                     <button
                       key={s.address}
                       type="button"
-                      onClick={() => setWatchAddress(s.address)}
+                      onClick={() => {
+                        setCustomWatchError('');
+                        setWatchAddress(s.address);
+                      }}
                       className={`text-xs px-3 py-1.5 rounded-full border cursor-pointer transition ${
                         watchAddress === s.address
                           ? 'bg-blue-600/20 border-blue-500/60 text-blue-200'
@@ -615,15 +672,39 @@ export function WalletTab({
                     </button>
                   ))}
                 </div>
+                <form onSubmit={handleApplyCustomWatch} className="flex flex-col sm:flex-row gap-2">
+                  <label htmlFor="watch-custom-addr" className="sr-only">Check custom XPL address</label>
+                  <input
+                    id="watch-custom-addr"
+                    type="text"
+                    value={customWatchInput}
+                    onChange={(e) => {
+                      setCustomWatchInput(e.target.value);
+                      setCustomWatchError('');
+                    }}
+                    placeholder="Paste any xpl1… address to inspect balance"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    className="flex-1 bg-slate-950/70 border border-slate-700 rounded-lg px-3 py-2 text-xs mono text-slate-100 min-h-[40px]"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium px-4 py-2 rounded-lg min-h-[40px] cursor-pointer"
+                  >
+                    Check Balance
+                  </button>
+                </form>
+                {customWatchError && <p role="alert" className="text-xs text-red-300">{customWatchError}</p>}
                 <div className="surface-elevated p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <div className="min-w-0">
                     <p className="mono text-xs text-slate-400 break-all">{watchAddress}</p>
                     <p className="mono text-2xl font-semibold text-slate-100 mt-1">
-                      {watchBal ? `${formatUxplToXpl(watchBal.availableUxpl)} XPL` : watchError ? 'Unavailable' : 'Loading…'}
+                      {activeBalance ? `${formatUxplToXpl(activeBalance.availableUxpl)} XPL` : watchError ? 'Unavailable' : 'Loading…'}
                     </p>
-                    {watchBal && (
+                    {activeBalance && (
                       <p className="mono text-xs text-slate-500">
-                        Exact integer units: {watchBal.availableUxpl} uxpl
+                        Exact integer units: {activeBalance.availableUxpl} uxpl
                       </p>
                     )}
                     {watchError && <p className="text-xs text-red-300 mt-1">{watchError}</p>}
@@ -699,7 +780,7 @@ export function WalletTab({
             </h3>
             <p className="text-xs text-slate-400">
               {activeAddress
-                ? 'Share this public address to receive test XPL on xpl-local-1.'
+                ? `Share this public address to receive test XPL on ${XPL_CHAIN.chainId}.`
                 : 'Currently displaying the selected public test address. Create or unlock your wallet to display your own address.'}
             </p>
             <div className="bg-white p-4 rounded-xl inline-flex mx-auto w-fit shadow-lg">
@@ -753,7 +834,7 @@ export function WalletTab({
             </div>
             <div>
               <dt className="text-slate-400">To</dt>
-              <dd className="mono text-slate-100 break-all mt-0.5">{recipient}</dd>
+              <dd className="mono text-slate-100 break-all mt-0.5">{recipient.trim()}</dd>
             </div>
             <div className="flex justify-between gap-4 pt-2 border-t border-slate-700/60">
               <dt className="text-slate-400">Amount</dt>

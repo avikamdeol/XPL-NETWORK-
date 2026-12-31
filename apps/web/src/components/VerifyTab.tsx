@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { type NetworkSnapshot } from '../lib/api';
-import { formatUxplToXpl } from '../lib/chain';
+import { formatUxplToXpl, IS_REMOTE_RPC, XPL_CHAIN } from '../lib/chain';
 
 interface VerifyTabProps {
   snapshot: NetworkSnapshot | null;
@@ -8,28 +8,38 @@ interface VerifyTabProps {
 
 export function VerifyTab({ snapshot }: VerifyTabProps) {
   const online = Boolean(snapshot?.online);
+  const expectedNodes = XPL_CHAIN.validatorRpcs.length;
+  const onlineNodes = snapshot?.nodes.filter((n) => n.online).length ?? 0;
   const heights = snapshot?.nodes.filter((n) => n.online && n.height !== undefined).map((n) => n.height!) ?? [];
-  const allThreeOnline = (snapshot?.nodes.filter((n) => n.online).length ?? 0) === 3;
+  const allNodesOnline = expectedNodes > 0 && onlineNodes === expectedNodes;
   const maxDrift = heights.length >= 2 ? Math.max(...heights) - Math.min(...heights) : 0;
-  const syncedTogether = allThreeOnline && maxDrift <= 1;
+  const syncedTogether = allNodesOnline && maxDrift <= 1;
   const zeroInflation = snapshot?.inflationRate ? Number(snapshot.inflationRate) === 0 : false;
   const hasRealTx = (snapshot?.recentTxs.length ?? 0) > 0;
   const expectedSupply = snapshot?.totalSupplyUxpl ? formatUxplToXpl(snapshot.totalSupplyUxpl, 0) : null;
+  const pollLabel = IS_REMOTE_RPC ? '5 seconds' : '2 seconds';
 
   const checks = [
     {
       title: 'Independent Layer-1 Blockchain is Running',
       ok: online,
       detail: online
-        ? `Confirmed live block #${snapshot!.latestHeight.toLocaleString()} on chain "${snapshot!.chainId}". Refreshing every 2 seconds directly from the node.`
-        : 'Node is offline. Start with ./scripts/start-localnet.sh multi.',
+        ? `Confirmed live block #${snapshot!.latestHeight.toLocaleString()} on chain "${snapshot!.chainId}". Refreshing every ${pollLabel} directly from the node.`
+        : IS_REMOTE_RPC
+          ? `Node at ${XPL_CHAIN.rpcProxyBase} is currently unreachable.`
+          : 'Node is offline. Start with ./scripts/start-localnet.sh multi.',
     },
     {
-      title: 'All 3 Validator Nodes Agree on the Same Ledger',
+      title:
+        expectedNodes === 1
+          ? 'Public Preview Node Is Synced'
+          : `All ${expectedNodes} Validator Nodes Agree on the Same Ledger`,
       ok: syncedTogether,
-      detail: allThreeOnline
-        ? `val0, val1, and val2 are all online and synced within ${maxDrift} block(s). Every node holds the exact same coin balances.`
-        : `Currently ${snapshot?.nodes.filter((n) => n.online).length ?? 0} of 3 validator nodes are online.`,
+      detail: allNodesOnline
+        ? expectedNodes === 1
+          ? `Primary RPC node is online and producing blocks at #${heights[0]?.toLocaleString() ?? snapshot!.latestHeight.toLocaleString()}.`
+          : `All ${expectedNodes} validator nodes are online and synced within ${maxDrift} block(s). Every node holds the exact same coin balances.`
+        : `Currently ${onlineNodes} of ${expectedNodes} node(s) are online.`,
     },
     {
       title: 'Native XPL Coin Supply is Fixed (0% Inflation)',
@@ -54,7 +64,7 @@ export function VerifyTab({ snapshot }: VerifyTabProps) {
           How to Verify Your XPL Coin Is Really Working
         </h2>
         <p className="text-sm text-slate-400 mt-1">
-          Every check below runs live against your local 3-validator blockchain — no coding required and zero simulated numbers.
+          Every check below runs live against the {IS_REMOTE_RPC ? 'connected public preview node' : 'local 3-validator blockchain'} — no coding required and zero simulated numbers.
         </p>
 
         <div className="mt-5 space-y-3">
@@ -83,13 +93,13 @@ export function VerifyTab({ snapshot }: VerifyTabProps) {
         </h3>
         <ul className="text-xs text-slate-300 space-y-2 list-disc list-inside leading-relaxed">
           <li>
-            <strong>Experimental localnet only:</strong> This coin runs locally on your Mac for engineering testing. It has no monetary value, is not listed on exchanges, and has not been independently audited.
+            <strong>Experimental {IS_REMOTE_RPC ? 'preview network' : 'localnet'} only:</strong> This coin is for engineering testing. It has no monetary value, is not listed on exchanges, and has not been independently audited.
           </li>
           <li>
             <strong>Ticker conflict found:</strong> The ticker <span className="mono">XPL</span> is already used by an existing Layer-1 blockchain called <em>Plasma</em>. Choose/verify a unique ticker and complete legal/trademark checks before any public launch.
           </li>
           <li>
-            <strong>What is not yet built:</strong> Public testnet with independent operators, PostgreSQL-backed explorer indexer (this UI queries live RPC/REST directly), rate-limited public testnet faucet, and third-party security audit.
+            <strong>What is not yet built:</strong> Public multi-operator testnet with independent validators, EVM/CosmWasm smart contracts, and third-party security audit.
           </li>
         </ul>
       </section>

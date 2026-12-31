@@ -21,6 +21,25 @@ interface StakingTabProps {
   onOpenWallet: () => void;
 }
 
+function formatUnbondingTime(raw: string | undefined | null): string {
+  if (!raw) return 'Unavailable';
+  const seconds = parseInt(raw, 10);
+  if (Number.isNaN(seconds) || seconds < 0) return raw;
+  if (seconds >= 86400) {
+    const days = Math.round(seconds / 86400);
+    return `${days} day${days === 1 ? '' : 's'}`;
+  }
+  if (seconds >= 3600) {
+    const hours = Math.round(seconds / 3600);
+    return `${hours} hour${hours === 1 ? '' : 's'}`;
+  }
+  if (seconds >= 60) {
+    const mins = Math.round(seconds / 60);
+    return `${mins} min${mins === 1 ? '' : 's'}`;
+  }
+  return `${seconds}s`;
+}
+
 export function StakingTab({ snapshot, wallet, address, onOpenWallet }: StakingTabProps) {
   const [params, setParams] = useState<StakingParams | null>(null);
   const [delegations, setDelegations] = useState<DelegationEntry[]>([]);
@@ -30,18 +49,27 @@ export function StakingTab({ snapshot, wallet, address, onOpenWallet }: StakingT
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; msg: string } | null>(null);
 
-  const load = async () => {
+  const load = async (cancelled?: () => boolean) => {
     const p = await fetchStakingParams();
+    if (cancelled?.()) return;
     setParams(p);
     if (address) {
       const [dels, rew] = await Promise.all([fetchDelegations(address), fetchTotalRewardsUxpl(address)]);
+      if (cancelled?.()) return;
       setDelegations(dels);
       setRewardsUxpl(rew);
+    } else {
+      setDelegations([]);
+      setRewardsUxpl('0');
     }
   };
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void load(() => !active);
+    return () => {
+      active = false;
+    };
   }, [address]);
 
   useEffect(() => {
@@ -50,9 +78,7 @@ export function StakingTab({ snapshot, wallet, address, onOpenWallet }: StakingT
     }
   }, [snapshot, selectedVal]);
 
-  const unbondingDays = params?.unbondingTime
-    ? `${Math.round(parseInt(params.unbondingTime, 10) / 86400)} days`
-    : 'Unavailable';
+  const unbondingDays = formatUnbondingTime(params?.unbondingTime);
 
   const runAction = async (kind: 'delegate' | 'undelegate' | 'claim') => {
     if (!wallet || !address) return;
@@ -210,6 +236,28 @@ export function StakingTab({ snapshot, wallet, address, onOpenWallet }: StakingT
               {status.msg}
             </p>
           )}
+          {delegations.length > 0 && (
+            <div className="pt-3 border-t border-slate-800 space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Your Active Delegations
+              </h3>
+              <ul className="space-y-1.5 text-xs">
+                {delegations.map((d) => {
+                  const valMoniker = snapshot?.validators.find(
+                    (v) => v.operatorAddress === d.validatorAddress
+                  )?.moniker;
+                  return (
+                    <li key={d.validatorAddress} className="surface-elevated px-3 py-2 flex items-center justify-between gap-2">
+                      <span className="text-slate-200">
+                        {valMoniker ?? truncateMiddle(d.validatorAddress, 14, 6)}
+                      </span>
+                      <span className="mono text-slate-100">{formatUxplToXpl(d.amountUxpl)} XPL</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 
@@ -237,12 +285,25 @@ export function StakingTab({ snapshot, wallet, address, onOpenWallet }: StakingT
                   <td data-label="Bonded" className="mono text-xs">{formatUxplToXpl(v.tokensUxpl, 0)} XPL</td>
                   <td data-label="Commission" className="mono text-xs">{(Number(v.commissionRate) * 100).toFixed(1)}%</td>
                   <td data-label="Status">
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded-full ${
+                        v.status === 'BOND_STATUS_BONDED' && !v.jailed
+                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                          : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                      }`}
+                    >
                       {v.jailed ? 'Jailed' : v.status === 'BOND_STATUS_BONDED' ? 'Bonded' : v.status}
                     </span>
                   </td>
                 </tr>
               ))}
+              {(!snapshot || snapshot.validators.length === 0) && (
+                <tr>
+                  <td colSpan={5} className="text-center text-slate-400 py-8">
+                    Unavailable — node is offline.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

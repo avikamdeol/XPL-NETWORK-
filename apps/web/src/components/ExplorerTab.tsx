@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2, Search, Shield, XCircle } from 'lucide-react';
 import {
   fetchAddressBalance,
@@ -9,7 +9,7 @@ import {
   type NetworkSnapshot,
   type TxSummary,
 } from '../lib/api';
-import { formatRelativeTime, formatUxplToXpl, isValidXplAddress, truncateMiddle } from '../lib/chain';
+import { formatRelativeTime, formatUxplToXpl, IS_REMOTE_RPC, isUintString, isValidXplAddress, truncateMiddle } from '../lib/chain';
 
 interface ExplorerTabProps {
   snapshot: NetworkSnapshot | null;
@@ -27,11 +27,14 @@ export function ExplorerTab({ snapshot, initialQuery = '' }: ExplorerTabProps) {
   const [query, setQuery] = useState(initialQuery);
   const [searching, setSearching] = useState(false);
   const [result, setResult] = useState<SearchResult>(null);
+  const searchSeqRef = useRef(0);
 
   const runSearch = async (raw: string) => {
+    const seq = ++searchSeqRef.current;
     const q = raw.trim();
     if (!q) {
       setResult(null);
+      setSearching(false);
       return;
     }
     setSearching(true);
@@ -39,6 +42,7 @@ export function ExplorerTab({ snapshot, initialQuery = '' }: ExplorerTabProps) {
     try {
       if (/^\d+$/.test(q)) {
         const blk = await fetchBlockByHeight(Number(q));
+        if (seq !== searchSeqRef.current) return;
         setResult(
           blk
             ? { kind: 'block', block: blk }
@@ -46,6 +50,7 @@ export function ExplorerTab({ snapshot, initialQuery = '' }: ExplorerTabProps) {
         );
       } else if (isValidXplAddress(q)) {
         const [bal, txs] = await Promise.all([fetchAddressBalance(q), fetchAddressTxs(q)]);
+        if (seq !== searchSeqRef.current) return;
         setResult({
           kind: 'address',
           address: q,
@@ -55,6 +60,7 @@ export function ExplorerTab({ snapshot, initialQuery = '' }: ExplorerTabProps) {
         });
       } else if (/^[a-fA-F0-9]{64}$/.test(q)) {
         const tx = await fetchTxByHash(q);
+        if (seq !== searchSeqRef.current) return;
         setResult(
           tx
             ? { kind: 'tx', tx }
@@ -68,9 +74,15 @@ export function ExplorerTab({ snapshot, initialQuery = '' }: ExplorerTabProps) {
         });
       }
     } catch {
-      setResult({ kind: 'error', message: 'Could not reach the local blockchain node.' });
+      if (seq !== searchSeqRef.current) return;
+      setResult({
+        kind: 'error',
+        message: IS_REMOTE_RPC
+          ? 'Could not reach the blockchain node.'
+          : 'Could not reach the local blockchain node.',
+      });
     } finally {
-      setSearching(false);
+      if (seq === searchSeqRef.current) setSearching(false);
     }
   };
 
@@ -86,7 +98,7 @@ export function ExplorerTab({ snapshot, initialQuery = '' }: ExplorerTabProps) {
     void runSearch(query);
   };
 
-  const totalBonded = snapshot?.bondedTokensUxpl ? BigInt(snapshot.bondedTokensUxpl) : 0n;
+  const totalBonded = isUintString(snapshot?.bondedTokensUxpl) ? BigInt(snapshot.bondedTokensUxpl) : 0n;
 
   return (
     <div className="space-y-6">
@@ -341,7 +353,7 @@ export function ExplorerTab({ snapshot, initialQuery = '' }: ExplorerTabProps) {
             </thead>
             <tbody>
               {(snapshot?.validators ?? []).map((v) => {
-                const stake = BigInt(v.tokensUxpl);
+                const stake = isUintString(v.tokensUxpl) ? BigInt(v.tokensUxpl) : 0n;
                 const share =
                   totalBonded > 0n
                     ? `${(Number((stake * 10000n) / totalBonded) / 100).toFixed(2)}%`

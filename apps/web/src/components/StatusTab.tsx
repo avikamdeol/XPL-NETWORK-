@@ -8,17 +8,34 @@ export function StatusTab({ snapshot }: { snapshot: NetworkSnapshot | null }) {
   const [checks, setChecks] = useState<ServiceCheck[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
-  const run = async () => {
+  const run = async (cancelled?: () => boolean) => {
     setRefreshing(true);
-    const res = await fetchAllServiceHealth();
-    setChecks(res);
-    setRefreshing(false);
+    try {
+      const res = await fetchAllServiceHealth();
+      if (!cancelled?.()) setChecks(res);
+    } finally {
+      if (!cancelled?.()) setRefreshing(false);
+    }
   };
 
   useEffect(() => {
-    void run();
-    const id = setInterval(() => void run(), 10000);
-    return () => clearInterval(id);
+    let active = true;
+    let inFlight = false;
+    const poll = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      try {
+        await run(() => !active);
+      } finally {
+        inFlight = false;
+      }
+    };
+    void poll();
+    const id = setInterval(() => void poll(), 10000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
   }, []);
 
   return (
@@ -50,7 +67,7 @@ export function StatusTab({ snapshot }: { snapshot: NetworkSnapshot | null }) {
             <thead>
               <tr>
                 <th>Service</th>
-                <th>Local Endpoint</th>
+                <th>Endpoint</th>
                 <th>Status</th>
                 <th>Latency</th>
                 <th>Detail</th>

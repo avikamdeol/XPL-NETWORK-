@@ -1,4 +1,4 @@
-import { XPL_CHAIN } from './chain';
+import { IS_REMOTE_RPC, XPL_CHAIN } from './chain';
 
 export interface NodeHealth {
   id: string;
@@ -132,10 +132,33 @@ function parseTxResponse(r: RawTxResponse): TxSummary {
   const msg = r.tx?.body?.messages?.[0] ?? {};
   const msgType = typeof msg['@type'] === 'string' ? msg['@type'] : 'unknown';
   const feeCoin = r.tx?.auth_info?.fee?.amount?.find((c) => c.denom === XPL_CHAIN.baseDenom);
-  const amountArr = Array.isArray(msg.amount)
-    ? (msg.amount as Array<{ denom: string; amount: string }>)
-    : [];
-  const xplAmt = amountArr.find((c) => c.denom === XPL_CHAIN.baseDenom) ?? amountArr[0];
+  let xplAmt: { denom: string; amount: string } | undefined;
+  if (Array.isArray(msg.amount)) {
+    const amountArr = msg.amount as Array<{ denom: string; amount: string }>;
+    xplAmt = amountArr.find((c) => c.denom === XPL_CHAIN.baseDenom) ?? amountArr[0];
+  } else if (
+    msg.amount &&
+    typeof msg.amount === 'object' &&
+    typeof (msg.amount as Record<string, unknown>).amount === 'string' &&
+    typeof (msg.amount as Record<string, unknown>).denom === 'string'
+  ) {
+    xplAmt = msg.amount as { denom: string; amount: string };
+  }
+
+  const from =
+    typeof msg.from_address === 'string'
+      ? msg.from_address
+      : typeof msg.delegator_address === 'string'
+        ? msg.delegator_address
+        : typeof msg.voter === 'string'
+          ? msg.voter
+          : undefined;
+  const to =
+    typeof msg.to_address === 'string'
+      ? msg.to_address
+      : typeof msg.validator_address === 'string'
+        ? msg.validator_address
+        : undefined;
 
   return {
     txhash: r.txhash,
@@ -147,8 +170,8 @@ function parseTxResponse(r: RawTxResponse): TxSummary {
     gasUsed: r.gas_used ?? '0',
     feeUxpl: feeCoin?.amount ?? '0',
     msgType,
-    from: typeof msg.from_address === 'string' ? msg.from_address : undefined,
-    to: typeof msg.to_address === 'string' ? msg.to_address : undefined,
+    from,
+    to,
     amountUxpl: xplAmt?.amount,
     denom: xplAmt?.denom,
   };
@@ -172,7 +195,9 @@ export async function fetchNetworkSnapshot(): Promise<NetworkSnapshot> {
       recentBlocks: [],
       recentTxs: [],
       lastUpdated: Date.now(),
-      error: 'Local blockchain node is offline. Start it with ./scripts/start-localnet.sh multi',
+      error: IS_REMOTE_RPC
+        ? `Public blockchain node (${XPL_CHAIN.rpcProxyBase}) is unreachable right now.`
+        : 'Local blockchain node is offline. Start it with ./scripts/start-localnet.sh multi',
     };
   }
 

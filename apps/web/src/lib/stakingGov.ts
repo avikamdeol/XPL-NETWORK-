@@ -1,6 +1,6 @@
 import { type DirectSecp256k1HdWallet } from '@cosmjs/proto-signing';
 import { GasPrice, SigningStargateClient } from '@cosmjs/stargate';
-import { getAbsoluteRpcUrl, XPL_CHAIN } from './chain';
+import { getAbsoluteRpcUrl, IS_REMOTE_RPC, XPL_CHAIN } from './chain';
 
 export interface StakingParams {
   unbondingTime: string;
@@ -92,7 +92,7 @@ export async function fetchTotalRewardsUxpl(address: string): Promise<string> {
   }
 }
 
-export async function fetchGovProposals(): Promise<GovProposal[]> {
+export async function fetchGovProposals(): Promise<{ proposals: GovProposal[]; error: string | null }> {
   try {
     const res = await getJson<{
       proposals: Array<{
@@ -110,7 +110,7 @@ export async function fetchGovProposals(): Promise<GovProposal[]> {
         };
       }>;
     }>(`${XPL_CHAIN.apiProxyBase}/cosmos/gov/v1/proposals`);
-    return (res.proposals ?? []).map((p) => ({
+    const proposals = (res.proposals ?? []).map((p) => ({
       id: p.id,
       title: p.title || `Proposal #${p.id}`,
       summary: p.summary || '',
@@ -122,8 +122,12 @@ export async function fetchGovProposals(): Promise<GovProposal[]> {
       abstainCount: p.final_tally_result?.abstain_count ?? '0',
       vetoCount: p.final_tally_result?.no_with_veto_count ?? '0',
     }));
-  } catch {
-    return [];
+    return { proposals, error: null };
+  } catch (err) {
+    return {
+      proposals: [],
+      error: err instanceof Error ? err.message : 'Could not load governance proposals.',
+    };
   }
 }
 
@@ -232,8 +236,9 @@ export async function castGovVote(
 async function probeService(name: string, endpoint: string, url: string, check: (data: unknown) => string): Promise<ServiceCheck> {
   const start = performance.now();
   const checkedAt = new Date().toLocaleTimeString();
+  const timeoutMs = IS_REMOTE_RPC || /^https?:\/\//i.test(url) ? 10000 : 3000;
   try {
-    const data = await getJson<unknown>(url, 2500);
+    const data = await getJson<unknown>(url, timeoutMs);
     return {
       name,
       endpoint,

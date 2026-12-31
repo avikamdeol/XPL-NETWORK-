@@ -13,18 +13,26 @@ interface GovernanceTabProps {
 export function GovernanceTab({ wallet, address, onOpenWallet }: GovernanceTabProps) {
   const [proposals, setProposals] = useState<GovProposal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const load = async () => {
+  const load = async (cancelled?: () => boolean) => {
     setLoading(true);
-    const list = await fetchGovProposals();
+    setLoadError(null);
+    const { proposals: list, error } = await fetchGovProposals();
+    if (cancelled?.()) return;
     setProposals(list);
+    setLoadError(error);
     setLoading(false);
   };
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void load(() => !active);
+    return () => {
+      active = false;
+    };
   }, []);
 
   const vote = async (proposalId: string, option: 1 | 2 | 3 | 4, label: string) => {
@@ -84,6 +92,20 @@ export function GovernanceTab({ wallet, address, onOpenWallet }: GovernanceTabPr
 
       {loading ? (
         <div className="surface-card p-8 text-center text-sm text-slate-400">Loading on-chain proposals…</div>
+      ) : loadError ? (
+        <div className="surface-card p-8 text-center space-y-2 border-red-500/30">
+          <p className="text-sm font-medium text-red-200">Could not load governance proposals</p>
+          <p className="text-xs text-slate-400 max-w-lg mx-auto">
+            {loadError}. Verify the blockchain node REST API is reachable and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-2 text-xs bg-slate-800 hover:bg-slate-700 text-slate-100 px-3 py-1.5 rounded-lg cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       ) : proposals.length === 0 ? (
         <div className="surface-card p-8 text-center space-y-2">
           <p className="text-sm font-medium text-slate-200">No on-chain governance proposals yet</p>
@@ -106,10 +128,10 @@ export function GovernanceTab({ wallet, address, onOpenWallet }: GovernanceTabPr
               {p.summary && <p className="text-xs text-slate-300">{p.summary}</p>}
               <div className="flex flex-wrap gap-4 text-xs text-slate-400 mono">
                 <span>Deposit: {formatUxplToXpl(p.totalDepositUxpl)} XPL</span>
-                <span>Yes: {p.yesCount}</span>
-                <span>No: {p.noCount}</span>
-                <span>Abstain: {p.abstainCount}</span>
-                <span>Veto: {p.vetoCount}</span>
+                <span>Yes: {formatUxplToXpl(p.yesCount, 2)} XPL</span>
+                <span>No: {formatUxplToXpl(p.noCount, 2)} XPL</span>
+                <span>Abstain: {formatUxplToXpl(p.abstainCount, 2)} XPL</span>
+                <span>Veto: {formatUxplToXpl(p.vetoCount, 2)} XPL</span>
               </div>
               {wallet && p.status === 'PROPOSAL_STATUS_VOTING_PERIOD' && (
                 <div className="flex flex-wrap gap-2 pt-2">
@@ -124,11 +146,11 @@ export function GovernanceTab({ wallet, address, onOpenWallet }: GovernanceTabPr
                     <button
                       key={opt}
                       type="button"
-                      disabled={busyId === p.id}
+                      disabled={busyId !== null}
                       onClick={() => void vote(p.id, opt, label)}
-                      className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-100 transition cursor-pointer"
+                      className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-blue-600 disabled:opacity-50 text-slate-100 transition cursor-pointer"
                     >
-                      {label}
+                      {busyId === p.id ? 'Voting…' : label}
                     </button>
                   ))}
                 </div>

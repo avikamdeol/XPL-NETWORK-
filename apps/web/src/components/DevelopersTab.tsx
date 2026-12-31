@@ -1,24 +1,27 @@
 import { useState } from 'react';
 import { Code2, Terminal } from 'lucide-react';
-import { XPL_CHAIN } from '../lib/chain';
+import { IS_REMOTE_RPC, XPL_CHAIN } from '../lib/chain';
 
 type Lang = 'curl' | 'ts' | 'go' | 'cli';
 
+const RPC_DISPLAY = IS_REMOTE_RPC ? XPL_CHAIN.rpcProxyBase : 'http://127.0.0.1:26657';
+const REST_DISPLAY = IS_REMOTE_RPC ? XPL_CHAIN.apiProxyBase : 'http://127.0.0.1:1317';
+
 const SNIPPETS: Record<Lang, string> = {
-  curl: `# Check live node status (localnet)
-curl -s http://127.0.0.1:26657/status | jq '.result.sync_info'
+  curl: `# Check live node status (${XPL_CHAIN.chainId})
+curl -s ${RPC_DISPLAY}/status | jq '.result.sync_info'
 
 # Query native uxpl supply
-curl -s http://127.0.0.1:1317/cosmos/bank/v1beta1/supply | jq .
+curl -s ${REST_DISPLAY}/cosmos/bank/v1beta1/supply | jq .
 
 # Query account balance
-curl -s "http://127.0.0.1:1317/cosmos/bank/v1beta1/balances/xpl13lx64wy3pg26nnywymnaqvr870qa50semqmn20/by_denom?denom=uxpl" | jq .
+curl -s "${REST_DISPLAY}/cosmos/bank/v1beta1/balances/xpl13lx64wy3pg26nnywymnaqvr870qa50semqmn20/by_denom?denom=uxpl" | jq .
 
 # List active validators
-curl -s http://127.0.0.1:1317/cosmos/staking/v1beta1/validators | jq '.validators[] | {moniker: .description.moniker, tokens, status}'`,
+curl -s ${REST_DISPLAY}/cosmos/staking/v1beta1/validators | jq '.validators[] | {moniker: .description.moniker, tokens, status}'`,
   ts: `import { XplClient, formatUxplToXpl } from '@xpl-network/sdk';
 
-const client = new XplClient('http://127.0.0.1:26657', 'http://127.0.0.1:1317');
+const client = new XplClient('${RPC_DISPLAY}', '${REST_DISPLAY}');
 
 const status = await client.getStatus();
 console.log('Latest height:', status.result.sync_info.latest_block_height);
@@ -34,7 +37,7 @@ import (
 )
 
 func main() {
-    resp, err := http.Get("http://127.0.0.1:1317/cosmos/bank/v1beta1/supply")
+    resp, err := http.Get("${REST_DISPLAY}/cosmos/bank/v1beta1/supply")
     if err != nil { panic(err) }
     defer resp.Body.Close()
     body, _ := io.ReadAll(resp.Body)
@@ -79,10 +82,12 @@ export function DevelopersTab() {
             <p className="mono text-slate-300 mt-0.5">prefix: xpl / xplvaloper</p>
           </div>
           <div className="surface-elevated p-4">
-            <div className="text-slate-400 uppercase tracking-wider">Localnet Endpoints</div>
-            <p className="mono text-slate-100 mt-2">RPC: http://127.0.0.1:26657</p>
-            <p className="mono text-slate-300 mt-0.5">REST: http://127.0.0.1:1317</p>
-            <p className="mono text-slate-300 mt-0.5">gRPC: 127.0.0.1:9090</p>
+            <div className="text-slate-400 uppercase tracking-wider">
+              {IS_REMOTE_RPC ? 'Public Preview Endpoints' : 'Localnet Endpoints'}
+            </div>
+            <p className="mono text-slate-100 mt-2 break-all">RPC: {RPC_DISPLAY}</p>
+            <p className="mono text-slate-300 mt-0.5 break-all">REST: {REST_DISPLAY}</p>
+            {!IS_REMOTE_RPC && <p className="mono text-slate-300 mt-0.5">gRPC: 127.0.0.1:9090</p>}
           </div>
           <div className="surface-elevated p-4">
             <div className="text-slate-400 uppercase tracking-wider">Smart Contracts / EVM</div>

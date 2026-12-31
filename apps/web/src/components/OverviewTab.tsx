@@ -1,6 +1,6 @@
 import { Activity, ArrowRightLeft, Blocks, Coins, Server, ShieldCheck } from 'lucide-react';
 import { type NetworkSnapshot } from '../lib/api';
-import { formatRelativeTime, formatUxplToXpl, truncateMiddle, XPL_CHAIN } from '../lib/chain';
+import { formatRelativeTime, formatUxplToXpl, IS_REMOTE_RPC, isUintString, truncateMiddle, XPL_CHAIN } from '../lib/chain';
 
 interface OverviewTabProps {
   snapshot: NetworkSnapshot | null;
@@ -28,8 +28,8 @@ export function OverviewTab({
     ? `${(Number(snapshot.inflationRate) * 100).toFixed(2)}%`
     : 'Unavailable';
   const bondedPct =
-    snapshot?.totalSupplyUxpl &&
-    snapshot?.bondedTokensUxpl &&
+    isUintString(snapshot?.totalSupplyUxpl) &&
+    isUintString(snapshot?.bondedTokensUxpl) &&
     BigInt(snapshot.totalSupplyUxpl) > 0n
       ? `${((Number(BigInt(snapshot.bondedTokensUxpl) * 10000n / BigInt(snapshot.totalSupplyUxpl))) / 100).toFixed(1)}%`
       : 'Unavailable';
@@ -100,13 +100,23 @@ export function OverviewTab({
           className="surface-card p-4 border-red-500/40 bg-red-950/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
         >
           <div>
-            <p className="font-semibold text-red-200">Local blockchain node is offline</p>
+            <p className="font-semibold text-red-200">
+              {IS_REMOTE_RPC ? 'Public blockchain node is offline' : 'Local blockchain node is offline'}
+            </p>
             <p className="text-sm text-slate-300 mt-0.5">
-              Start your 3-validator XPL Network with{' '}
-              <code className="mono text-xs bg-slate-900 px-1.5 py-0.5 rounded">
-                ./scripts/start-localnet.sh multi
-              </code>
-              . This page never shows fake data.
+              {IS_REMOTE_RPC ? (
+                <>
+                  Could not reach <code className="mono text-xs bg-slate-900 px-1.5 py-0.5 rounded">{XPL_CHAIN.rpcProxyBase}</code>. Please try again shortly — this page never shows fake data.
+                </>
+              ) : (
+                <>
+                  Start your 3-validator XPL Network with{' '}
+                  <code className="mono text-xs bg-slate-900 px-1.5 py-0.5 rounded">
+                    ./scripts/start-localnet.sh multi
+                  </code>
+                  . This page never shows fake data.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -153,7 +163,7 @@ export function OverviewTab({
             {online ? `${activeVals} / ${totalVals}` : 'Unavailable'}
           </p>
           <p className="mt-1 text-xs text-slate-400">
-            CometBFT BFT · {/^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase) ? 'public preview node' : 'local host test only'}
+            CometBFT BFT · {IS_REMOTE_RPC ? 'public preview node' : 'local host test only'}
           </p>
         </div>
 
@@ -185,7 +195,7 @@ export function OverviewTab({
             Live Node Synchronization
           </h2>
           <span className="text-xs text-slate-400">
-            {/^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase)
+            {IS_REMOTE_RPC
               ? `Polled live from ${XPL_CHAIN.rpcProxyBase} every 5s`
               : 'Polled live from 127.0.0.1 RPC every 2s'}
           </span>
@@ -236,7 +246,7 @@ export function OverviewTab({
           ))}
         </div>
         <p className="mt-3 text-xs text-slate-400">
-          {/^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase)
+          {IS_REMOTE_RPC
             ? 'Note: Single-server public preview node for testing. Real decentralization requires 3+ independent operators on separate infrastructure.'
             : 'Note: All three validator processes run on this computer for development testing. Real decentralization requires independent operators and separate infrastructure.'}
         </p>
