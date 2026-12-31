@@ -64,7 +64,7 @@ export interface NetworkSnapshot {
   error?: string;
 }
 
-async function fetchJson<T>(url: string, timeoutMs = 4000): Promise<T> {
+async function fetchJson<T>(url: string, timeoutMs = 12000): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

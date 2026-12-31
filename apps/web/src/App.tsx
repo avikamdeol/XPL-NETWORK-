@@ -41,12 +41,20 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let inFlight = false;
     const poll = async () => {
-      const next = await fetchNetworkSnapshot();
-      if (active) setSnapshot(next);
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const next = await fetchNetworkSnapshot();
+        if (active) setSnapshot(next);
+      } finally {
+        inFlight = false;
+      }
     };
     void poll();
-    const id = setInterval(() => void poll(), 2000);
+    const pollMs = /^https?:\/\//i.test(XPL_CHAIN.rpcProxyBase) ? 5000 : 2000;
+    const id = setInterval(() => void poll(), pollMs);
     return () => {
       active = false;
       clearInterval(id);

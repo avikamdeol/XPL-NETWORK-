@@ -35,7 +35,7 @@ export interface ServiceCheck {
   checkedAt: string;
 }
 
-async function getJson<T>(url: string, timeoutMs = 3500): Promise<T> {
+async function getJson<T>(url: string, timeoutMs = 12000): Promise<T> {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), timeoutMs);
   try {
